@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { useSearch } from './useSearch';
 import { getCategory, type SearchCategory } from './categorize';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Folder, FileText, SearchX } from 'lucide-react';
+import { Folder, SearchX } from 'lucide-react';
+import { FileTypeIcon } from '@/components/FileTypeIcon';
 
 interface SearchScreenProps {
   query: string;
@@ -89,7 +90,7 @@ export function SearchScreen({ query, onOpenPreview }: SearchScreenProps) {
                 {result.type === 'Folder' ? (
                   <Folder className="size-4 shrink-0 text-muted-foreground" />
                 ) : (
-                  <FileText className="size-4 shrink-0 text-muted-foreground" />
+                  <FileTypeIcon name={result.name} className="size-4 shrink-0" />
                 )}
                 {result.type === 'File' ? (
                   <button onClick={() => onOpenPreview(result.id)} className="min-w-0 flex-1 truncate text-left text-sm">

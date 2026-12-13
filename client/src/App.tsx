@@ -17,6 +17,7 @@ import { SharedWithMeScreen } from './features/sharing/SharedWithMeScreen';
 import { PreviewScreen } from './features/preview/PreviewScreen';
 import { SettingsScreen } from './features/settings/SettingsScreen';
 import { AmbientBackground, useAmbientScroll } from './components/AmbientBackground';
+import { CommandPalette } from './components/CommandPalette';
 
 type AuthState = 'loading' | AuthResponse | null;
 
@@ -38,6 +39,7 @@ function App() {
   const [previewFileId, setPreviewFileId] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const handleAmbientScroll = useAmbientScroll();
 
   const resetSession = useCallback(() => {
@@ -72,6 +74,19 @@ function App() {
 
   useEffect(() => { sessionStorage.setItem('view', view); }, [view]);
   useEffect(() => { sessionStorage.setItem('searchQuery', searchQuery); }, [searchQuery]);
+
+  const isSignedIn = auth !== null && auth !== 'loading';
+  useEffect(() => {
+    if (!isSignedIn) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isSignedIn]);
 
   const handleSignedIn = (result: AuthResponse) => {
     setAuth(result);
@@ -155,6 +170,14 @@ function App() {
                 </div>
               </div>
             </AppShell>
+          <CommandPalette
+            open={paletteOpen}
+            onOpenChange={setPaletteOpen}
+            onNavigate={handleNavigate}
+            onOpenPreview={handleOpenPreview}
+            onOpenSettings={handleOpenSettings}
+            onSearch={handleSearch}
+          />
         </motion.div>
       )}
     </AnimatePresence>

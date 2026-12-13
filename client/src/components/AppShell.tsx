@@ -53,6 +53,11 @@ export function AppShell({
               aria-label="Search files and folders"
               className="pl-9 pr-9"
             />
+            {!searchValue && (
+              <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground md:block">
+                Ctrl K
+              </kbd>
+            )}
             {searchValue && (
               <button
                 onClick={() => onSearch('')}

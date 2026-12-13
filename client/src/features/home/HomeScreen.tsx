@@ -9,6 +9,7 @@ import { useFileDrop } from '../files/useFileDrop';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatBytes } from '@/lib/formatBytes';
 import { FileText, UploadCloud } from 'lucide-react';
+import { FileTypeIcon } from '@/components/FileTypeIcon'; 
 import { ClearRecentButton } from '../activity/ClearRecentButton';
 
 interface HomeScreenProps {
@@ -37,7 +38,7 @@ function FileList({ files, onOpen }: { files: FileResponse[]; onOpen: (id: strin
             i > 0 ? 'border-t border-border' : ''
           }`}
         >
-          <FileText className="size-4 shrink-0 text-muted-foreground" />
+          <FileTypeIcon name={file.name} className="size-4 shrink-0" />
           <span className="flex-1 truncate text-sm">{file.name}</span>
           <span className="shrink-0 text-xs text-muted-foreground">{formatRelativeTime(file.modifiedAt)}</span>
         </button>

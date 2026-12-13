@@ -10,6 +10,7 @@ export function useCreateShare(resourceType: 'folders' | 'files') {
   return useMutation({
     mutationFn: ({ resourceId, email, permission }: { resourceId: string; email: string; permission: SharePermission }) =>
       sharingApi.share(resourceType, resourceId, email, permission),
+      meta: { inlineError: true },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['shares'] });
       // Refresh listings so the "Shared" badge and the preview's share list update.

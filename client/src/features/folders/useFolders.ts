@@ -21,6 +21,7 @@ export function useCreateFolder(parentFolderId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (name: string) => foldersApi.create(name, parentFolderId),
+    meta: { inlineError: true, successMessage: 'Folder created' },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['folders', parentFolderId] }),
   });
 }
@@ -40,6 +41,7 @@ export function useRenameFolder(parentFolderId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, name }: { id: string; name: string }) => foldersApi.rename(id, name),
+    meta: { inlineError: true, successMessage: 'Renamed' },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['folders', parentFolderId] }),
   });
 }
@@ -48,6 +50,7 @@ export function useMoveFolder(parentFolderId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, newParentFolderId }: { id: string; newParentFolderId: string | null }) => foldersApi.move(id, newParentFolderId),
+    meta: { successMessage: 'Moved' },  
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['folders', parentFolderId] }),
   });
 }
@@ -56,6 +59,7 @@ export function useRestoreFolder() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => foldersApi.restore(id),
+    meta: { successMessage: 'Restored' },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['folders'] }),
   });
 }
@@ -64,13 +68,10 @@ export function usePermanentDeleteFolder() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => foldersApi.deletePermanent(id),
+    meta: { successMessage: 'Deleted forever' },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['folders', 'trash'] });
       queryClient.invalidateQueries({ queryKey: ['organization'] });
-    },
-    onError: (error) => {
-      console.error('Permanent delete failed:', error);
-      alert('Could not permanently delete. Please try again.');
     },
   });
 }

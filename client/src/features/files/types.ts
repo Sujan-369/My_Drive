@@ -1,0 +1,1 @@
+export type Target = { type: 'folders' | 'files'; id: string; name: string };

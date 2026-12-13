@@ -1,5 +1,6 @@
 import { useSharedWithMe } from './useSharing';
-import { Folder, FileText, Download, Users } from 'lucide-react';
+import { Folder, Download, Users } from 'lucide-react';
+import { FileTypeIcon } from '@/components/FileTypeIcon';
 import { Button } from '@/components/ui/button';
 import { downloadFile } from '@/lib/downloadFile';
 
@@ -27,7 +28,7 @@ export function SharedWithMeScreen() {
                 {share.resourceType === 'Folder' ? (
                   <Folder className="size-4 shrink-0 text-muted-foreground" />
                 ) : (
-                  <FileText className="size-4 shrink-0 text-muted-foreground" />
+                  <FileTypeIcon name={share.resourceName} className="size-4 shrink-0" />
                 )}
                 <span className="min-w-0 flex-1 truncate text-sm">{share.resourceName}</span>
                 <div className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">

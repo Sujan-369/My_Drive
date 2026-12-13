@@ -10,6 +10,7 @@ export function useClearRecentHistory() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => authApi.clearRecentHistory(),
+    meta: { successMessage: 'Recent history cleared' },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['activity', 'recent'] });
       queryClient.invalidateQueries({ queryKey: ['files', 'recent'] });
