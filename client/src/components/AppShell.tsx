@@ -37,7 +37,10 @@ export function AppShell({
               <Menu className="size-5" />
             </button>
             <Logo className="size-8" />
-            <span className="hidden font-semibold tracking-tight sm:inline">My Drive</span>
+            <span className="hidden flex-col leading-none sm:flex">
+              <span className="font-semibold tracking-tight">Sanchay</span>
+              <span className="mt-1 text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Documents</span>
+            </span>
           </div>
 
           <div className="relative max-w-md flex-1">

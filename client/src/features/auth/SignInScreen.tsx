@@ -11,9 +11,9 @@ interface SignInScreenProps {
 }
 
 const features = [
-  { icon: ShieldCheck, title: 'Secure by design', description: 'Google sign-in and per-organization data isolation.' },
-  { icon: FolderSearch, title: 'Organized, your way', description: 'Nested folders keep everything where you expect it.' },
-  { icon: Users, title: 'Built for teams', description: 'Every account starts as its own organization.' },
+  { icon: ShieldCheck, title: 'Secure by design', description: 'Google sign-in and strict per-organization isolation.' },
+  { icon: FolderSearch, title: 'Findable in seconds', description: 'Nested folders, instant search, and version history.' },
+  { icon: Users, title: 'Built for teams', description: 'Viewer and Editor sharing, with a full activity trail.' },
 ];
 
 export function SignInScreen({ onSignedIn }: SignInScreenProps) {
@@ -35,8 +35,9 @@ export function SignInScreen({ onSignedIn }: SignInScreenProps) {
           {/* CardHeader is a grid, so centering needs justify-items, not just items. */}
           <CardHeader className="items-center justify-items-center text-center">
             <Logo className="mb-3 size-14 drop-shadow-[0_8px_24px_rgba(244,63,94,0.35)]" />
-            <CardTitle className="text-2xl">My Drive</CardTitle>
-            <CardDescription>Store, organize, and access anywhere.</CardDescription>
+            <CardTitle className="text-2xl">Sanchay</CardTitle>
+            <div lang="ne" className="font-nepali text-xl font-medium leading-none text-primary">सञ्चय</div>
+            <CardDescription>Secure document management for your organization.</CardDescription>
           </CardHeader>
           <CardContent>
             <GoogleSignInButton onSignedIn={onSignedIn} />

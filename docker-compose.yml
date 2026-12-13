@@ -1,0 +1,17 @@
+name: sanchay
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: sanchay
+    ports: ["5433:5432"]
+    volumes: ["sanchay-pg:/var/lib/postgresql/data"]
+  blobs:
+    image: mcr.microsoft.com/azure-storage/azurite
+    command: azurite-blob --blobHost 0.0.0.0 --location /data
+    ports: ["10000:10000"]
+    volumes: ["sanchay-blobs:/data"]
+volumes:
+  sanchay-pg:
+  sanchay-blobs:
