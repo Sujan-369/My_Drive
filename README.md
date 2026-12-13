@@ -1,8 +1,8 @@
 <div align="center">
 
-# My Drive
+# Sanchay <sub>सञ्चय</sub>
 
-**A multi-tenant cloud file storage app, built end to end to learn modern cloud engineering.**
+**A multi-tenant document management system for teams, built end to end as a self-directed internship project.**
 
 [Live demo](https://victorious-desert-0312beb00.6.azurestaticapps.net) ·
 [Architecture](#architecture) ·
@@ -27,9 +27,9 @@
 
 ## What is this?
 
-My Drive is a cloud storage service for individuals and small teams. Sign in with Google, organize files in nested folders, preview PDFs, share with teammates, and stay within a per-organization storage quota.
+Sanchay is a document management system for teams and small organizations. Sign in with Google, organize files in nested folders, preview PDFs, share with teammates, and stay within a per-organization storage quota.
 
-It is also a **learning project**. It began as a cloud computing course assignment and grew into a deliberate exercise in building and operating a real service: multi-tenancy, authentication, clean layering, automated tests against a real database, containerized deployment, and a CI/CD pipeline that ships to Azure without storing any cloud credentials.
+It is also a **learning project**. It started as a self-directed internship project and grew into a deliberate exercise in building and operating a real service: multi-tenancy, authentication, clean layering, automated tests against a real database, containerized deployment, and a CI/CD pipeline that ships to Azure without storing any cloud credentials.
 
 > **Try it:** [victorious-desert-0312beb00.6.azurestaticapps.net](https://victorious-desert-0312beb00.6.azurestaticapps.net)
 > The API scales to zero when idle, so the first request after a quiet period can take a few seconds. The app wakes it up as soon as the page loads.
@@ -113,9 +113,9 @@ The backend follows a layered design so the business rules can be tested without
 
 | Layer | Responsibility |
 | --- | --- |
-| `My_Drive.Core` | Entities and business rules (`FolderService`, `ShareService`, `UploadPolicy`, quota). No infrastructure dependencies |
-| `My_Drive.Infrastructure` | EF Core and migrations, repositories, Blob storage, Google token validation, JWT, background jobs |
-| `My_Drive` | HTTP surface: controllers, contracts, filters, middleware |
+| `Sanchay.Core` | Entities and business rules (`FolderService`, `ShareService`, `UploadPolicy`, quota). No infrastructure dependencies |
+| `Sanchay.Infrastructure` | EF Core and migrations, repositories, Blob storage, Google token validation, JWT, background jobs |
+| `Sanchay` | HTTP surface: controllers, contracts, filters, middleware |
 
 ## Tech stack
 
@@ -161,7 +161,7 @@ docker run --name mydrive-blobs -p 10000:10000 -d mcr.microsoft.com/azure-storag
 ### 2. Run the API
 
 ```bash
-cd My_Drive
+cd Sanchay
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=mydrive;Username=postgres;Password=postgres"
 dotnet user-secrets set "Jwt:Key" "<at least 32 random characters>"
 dotnet user-secrets set "Jwt:Issuer" "my-drive-api"

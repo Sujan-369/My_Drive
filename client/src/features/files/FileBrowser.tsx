@@ -29,7 +29,7 @@ const DRAG_HOLD_MS = 150;
 const canDrag = typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches;
 
 export function FileBrowser({ onOpenPreview }: FileBrowserProps) {
-  const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbEntry[]>([{ id: null, name: 'My Drive' }]);
+  const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbEntry[]>([{ id: null, name: 'Documents' }]);
   const currentFolderId = breadcrumbs[breadcrumbs.length - 1].id;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [sortKey, setSortKey] = useState<SortKey>('name');

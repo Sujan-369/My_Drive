@@ -18,7 +18,7 @@ interface MoveDialogProps {
 }
 
 export function MoveDialog({ open, onOpenChange, itemName, currentFolderId, excludeFolderId, onMove, isPending, error }: MoveDialogProps) {
-  const [breadcrumbs, setBreadcrumbs] = useState<{ id: string | null; name: string }[]>([{ id: null, name: 'My Drive' }]);
+  const [breadcrumbs, setBreadcrumbs] = useState<{ id: string | null; name: string }[]>([{ id: null, name: 'Documents' }]);
   const pickerFolderId = breadcrumbs[breadcrumbs.length - 1].id;
   const { data: folders } = useFolders(pickerFolderId);
 

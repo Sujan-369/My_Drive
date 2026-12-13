@@ -13,7 +13,7 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { view: 'home', label: 'Home', icon: Home },
-  { view: 'my-drive', label: 'My Drive', icon: FolderOpen },
+  { view: 'my-drive', label: 'Documents', icon: FolderOpen },
   { view: 'shared', label: 'Shared with me', icon: Users },
   { view: 'recent', label: 'Recent', icon: Clock },
   { view: 'starred', label: 'Starred', icon: Star },
@@ -53,7 +53,7 @@ export function Sidebar({ activeView, onNavigate, isMobileOpen, onMobileClose }:
         <div className="mb-5 flex items-center justify-between px-1 md:hidden">
           <div className="flex items-center gap-2.5">
             <Logo className="size-8" />
-            <span className="font-semibold tracking-tight">My Drive</span>
+            <span className="font-semibold tracking-tight">Sanchay</span>
           </div>
           <button
             onClick={onMobileClose}
