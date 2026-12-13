@@ -481,7 +481,7 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 
-# My Drive deployment
+# Sanchay deployment
 .env.production
 .az-env.ps1
 client/dist/
