@@ -1,6 +1,7 @@
 import { useRecentActivity } from '../activity/useActivity';
 import type { ActivityLogResponse } from '../activity/activityApi';
-import { FileText, Folder } from 'lucide-react';
+import { Folder } from 'lucide-react';
+import { FileTypeIcon } from '@/components/FileTypeIcon';
 import { ClearRecentButton } from '../activity/ClearRecentButton';
 
 const actionLabels: Record<string, string> = {
@@ -82,7 +83,7 @@ export function RecentScreen({ onOpenPreview }: RecentScreenProps) {
                 {entry.resourceType === 'Folder' ? (
                   <Folder className="size-4 shrink-0 text-muted-foreground" />
                 ) : (
-                  <FileText className="size-4 shrink-0 text-muted-foreground" />
+                  <FileTypeIcon name={entry.resourceName} className="size-4 shrink-0" />
                 )}
                 {entry.resourceType === 'File' ? (
                   <button onClick={() => onOpenPreview(entry.resourceId)} className="min-w-0 flex-1 truncate text-left text-sm">

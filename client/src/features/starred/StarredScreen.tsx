@@ -1,7 +1,8 @@
 import { useFolderStarred, useToggleStarFolder } from '../folders/useFolders';
 import { useFileStarred, useToggleStarFile } from '../files/useFiles';
 import { Button } from '@/components/ui/button';
-import { Folder, FileText, Star } from 'lucide-react';
+import { Folder, Star } from 'lucide-react';
+import { FileTypeIcon } from '@/components/FileTypeIcon';
 
 export function StarredScreen() {
   const { data: folders } = useFolderStarred();
@@ -33,7 +34,7 @@ export function StarredScreen() {
             ))}
             {files?.map((file) => (
               <div key={file.id} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/3">
-                <FileText className="size-5 shrink-0 text-muted-foreground" />
+                <FileTypeIcon name={file.name} className="size-5 shrink-0" />
                 <span className="min-w-0 flex-1 truncate">{file.name}</span>
                 <Button variant="ghost" size="icon" onClick={() => toggleFile.mutate({ id: file.id, starred: true })}>
                   <Star className="size-4 fill-primary text-primary" />

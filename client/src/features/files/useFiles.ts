@@ -3,6 +3,7 @@ import { filesApi } from './filesApi';
 import type { FileResponse } from './filesApi';
 import { useState } from 'react';
 import { checkUpload } from './uploadPolicy';
+import { toast } from 'sonner';
 
 export function useFiles(folderId: string | null) {
   return useQuery({
@@ -27,6 +28,7 @@ export function useUploadFile(folderId: string | null) {
       if (problem) throw new Error(problem);
       return filesApi.upload(file, folderId);
     },
+    meta: { inlineError: true },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['files'] });
       queryClient.invalidateQueries({ queryKey: ['organization'] });
@@ -55,6 +57,8 @@ export function useUploadFiles(folderId: string | null) {
     }
     setErrors(failures);
     setIsPending(false);
+    const uploaded = files.length - failures.length;
+    if (uploaded > 0) toast.success(uploaded === 1 ? 'File uploaded' : `${uploaded} files uploaded`);
   };
 
   return { uploadAll, isPending, errors, clearErrors: () => setErrors([]) };
@@ -75,6 +79,7 @@ export function useRenameFile(fileId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, name }: { id: string; name: string }) => filesApi.rename(id, name),
+    meta: { inlineError: true, successMessage: 'Renamed' }, 
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['files', fileId] }),
   });
 }
@@ -83,6 +88,7 @@ export function useMoveFile(fileId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, newFolderId }: { id: string; newFolderId: string | null }) => filesApi.move(id, newFolderId),
+    meta: { successMessage: 'Moved' },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['files', fileId] }),
   });
 }
@@ -91,6 +97,7 @@ export function useRestoreFile() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => filesApi.restore(id),
+    meta: { successMessage: 'Restored' },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['files'] }),
   });
 }
@@ -99,6 +106,7 @@ export function usePermanentDeleteFile() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => filesApi.deletePermanent(id),
+    meta: { successMessage: 'Deleted forever' },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['files', 'trash'] });
       queryClient.invalidateQueries({ queryKey: ['organization'] });

@@ -3,7 +3,8 @@ import { useFolderTrash, useRestoreFolder, usePermanentDeleteFolder } from '../f
 import { useFileTrash, useRestoreFile, usePermanentDeleteFile } from '../files/useFiles';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Folder, FileText, RotateCcw, Trash2, TriangleAlert } from 'lucide-react';
+import { Folder, RotateCcw, Trash2, TriangleAlert } from 'lucide-react';
+import { FileTypeIcon } from '@/components/FileTypeIcon';
 
 interface PendingDelete {
   id: string;
@@ -62,7 +63,7 @@ export function TrashScreen() {
             ))}
             {files?.map((file) => (
               <div key={file.id} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/3">
-                <FileText className="size-5 shrink-0 text-muted-foreground" />
+                <FileTypeIcon name={file.name} className="size-5 shrink-0" />
                 <span className="min-w-0 flex-1 truncate">{file.name}</span>
                 <Button variant="ghost" size="icon" onClick={() => restoreFile.mutate(file.id)} title="Restore">
                   <RotateCcw className="size-4" />
