@@ -3,6 +3,7 @@ using Sanchay.Contracts.Folders;
 using Sanchay.Contracts.Sharing;
 using Sanchay.Core.Entities;
 using Sanchay.Core.Interfaces;
+using Sanchay.Core.Models;
 
 namespace Sanchay.Controllers;
 
@@ -202,6 +203,9 @@ public sealed class FoldersController(
                 await blobStorageService.DeleteAsync(version.BlobPath);
             }
         }
+
+        foreach (var file in filesToDelete)
+            await blobStorageService.DeleteAsync(BlobPaths.Thumbnail(file.OrganizationId, file.Id));
 
         fileRepository.DeleteRange(filesToDelete);
         folderRepository.DeleteRange(foldersToDelete.AsEnumerable().Reverse());

@@ -1,6 +1,6 @@
 import type { HTMLAttributes } from 'react';
 import { Folder } from 'lucide-react';
-import { FileTypeIcon } from '@/components/FileTypeIcon';
+import { FileThumb } from '@/components/FileThumb';
 import { formatModified } from '@/lib/format';
 import { formatBytes } from '@/lib/formatBytes';
 import { cn } from '@/lib/utils';
@@ -94,7 +94,7 @@ export function ItemGrid(props: ItemGridProps) {
               aria-label={`Open ${file.name}`}
               className="flex h-28 w-full items-center justify-center bg-muted/60"
             >
-              <FileTypeIcon name={file.name} className="size-12" strokeWidth={1.5} />
+              <FileThumb file={file} />
             </button>
             <SelectBox checked={selected.has(key)} onChange={() => props.onToggleSelect(key)} label={`Select ${file.name}`} className={selectBoxClass} />
             {file.isShared && <SharedBadge className="absolute right-2 top-2" />}

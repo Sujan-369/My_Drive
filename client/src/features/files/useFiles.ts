@@ -1,9 +1,10 @@
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { filesApi } from './filesApi';
 import type { FileResponse } from './filesApi';
-import { useState } from 'react';
 import { checkUpload } from './uploadPolicy';
-import { toast } from 'sonner';
+import { ensureThumbnail, onThumbnailsIdle } from './thumbnailQueue';
 
 export function useFiles(folderId: string | null) {
   return useQuery({
@@ -26,7 +27,10 @@ export function useUploadFile(folderId: string | null) {
     mutationFn: async (file: File) => {
       const problem = await checkUpload(queryClient, file);
       if (problem) throw new Error(problem);
-      return filesApi.upload(file, folderId);
+      const created = await filesApi.upload(file, folderId);
+      // Build the thumbnail from the local file in the background; lists refresh when the queue drains.
+      void ensureThumbnail({ id: created.id, name: created.name, size: created.size }, file);
+      return created;
     },
     meta: { inlineError: true },
     onSuccess: () => {
@@ -39,9 +43,15 @@ export function useUploadFile(folderId: string | null) {
 
 /** Uploads several files one after another and reports every failure, not just the last. */
 export function useUploadFiles(folderId: string | null) {
+  const queryClient = useQueryClient();
   const upload = useUploadFile(folderId);
   const [errors, setErrors] = useState<string[]>([]);
   const [isPending, setIsPending] = useState(false);
+
+  useEffect(
+    () => onThumbnailsIdle(() => void queryClient.invalidateQueries({ queryKey: ['files'] })),
+    [queryClient]
+  );
 
   const uploadAll = async (files: File[]) => {
     setErrors([]);
@@ -79,7 +89,7 @@ export function useRenameFile(fileId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, name }: { id: string; name: string }) => filesApi.rename(id, name),
-    meta: { inlineError: true, successMessage: 'Renamed' }, 
+    meta: { inlineError: true, successMessage: 'Renamed' },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['files', fileId] }),
   });
 }

@@ -15,6 +15,7 @@ export interface FileDetailResponse {
   modifiedAt: string;
   isStarred: boolean;
   versions: FileVersionResponse[];
+  isOwner: boolean;
 }
 
 export interface ShareInfoResponse {

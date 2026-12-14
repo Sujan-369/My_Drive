@@ -17,11 +17,20 @@ import { HomeScreen } from './features/home/HomeScreen';
 import { RecentScreen } from './features/recent/RecentScreen';
 import { SearchScreen } from './features/search/SearchScreen';
 import { SharedWithMeScreen } from './features/sharing/SharedWithMeScreen';
+import { SharedFolderScreen } from './features/sharing/SharedFolderScreen';
+import { InsightsScreen } from './features/insights/InsightsScreen';
 
 const PreviewScreen = lazy(() => import('./features/preview/PreviewScreen').then((m) => ({ default: m.PreviewScreen })));
 const SettingsScreen = lazy(() => import('./features/settings/SettingsScreen').then((m) => ({ default: m.SettingsScreen })));
 
 type AuthState = 'loading' | AuthResponse | null;
+interface SharedFolder { id: string; name: string; }
+interface NavSnapshot {
+  view: View;
+  previewFileId: string | null;
+  showSettings: boolean;
+  sharedFolder: SharedFolder | null;
+}
 
 function isTokenExpired(token: string): boolean {
   try {
@@ -33,13 +42,24 @@ function isTokenExpired(token: string): boolean {
   }
 }
 
+// Each screen change is recorded in the browser history, so Back and Forward work and a reload keeps your place.
+function readNav(state: unknown = window.history.state): NavSnapshot | null {
+  const s = state as Partial<NavSnapshot> | null;
+  if (!s || typeof s.view !== 'string') return null;
+  return { view: s.view, previewFileId: s.previewFileId ?? null, showSettings: s.showSettings ?? false, sharedFolder: s.sharedFolder ?? null };
+}
+
+const sameNav = (a: NavSnapshot, b: NavSnapshot) =>
+  a.view === b.view && a.previewFileId === b.previewFileId && a.showSettings === b.showSettings && a.sharedFolder?.id === b.sharedFolder?.id;
+
 function App() {
   const queryClient = useQueryClient();
   const [auth, setAuth] = useState<AuthState>('loading');
-  const [view, setView] = useState<View>(() => (sessionStorage.getItem('view') as View) || 'home');
+  const [view, setView] = useState<View>(() => readNav()?.view ?? ((sessionStorage.getItem('view') as View) || 'home'));
   const [searchQuery, setSearchQuery] = useState(() => sessionStorage.getItem('searchQuery') || '');
-  const [previewFileId, setPreviewFileId] = useState<string | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
+  const [previewFileId, setPreviewFileId] = useState<string | null>(() => readNav()?.previewFileId ?? null);
+  const [showSettings, setShowSettings] = useState(() => readNav()?.showSettings ?? false);
+  const [sharedFolder, setSharedFolder] = useState<SharedFolder | null>(() => readNav()?.sharedFolder ?? null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [browserMounted, setBrowserMounted] = useState(view === 'my-drive');
@@ -52,6 +72,7 @@ function App() {
     queryClient.clear();
     setPreviewFileId(null);
     setShowSettings(false);
+    setSharedFolder(null);
     setAuth(null);
   }, [queryClient]);
 
@@ -79,9 +100,40 @@ function App() {
   useEffect(() => { sessionStorage.setItem('view', view); }, [view]);
   useEffect(() => { sessionStorage.setItem('searchQuery', searchQuery); }, [searchQuery]);
   useEffect(() => { if (view === 'my-drive') setBrowserMounted(true); }, [view]);
-  useEffect(() => { mainRef.current?.scrollTo({ top: 0 }); }, [view, previewFileId, showSettings]);
+  useEffect(() => { mainRef.current?.scrollTo({ top: 0 }); }, [view, previewFileId, showSettings, sharedFolder]);
 
   const isSignedIn = auth !== null && auth !== 'loading';
+
+  // Record screen changes in the history; popstate (Back/Forward) feeds them back into state.
+  useEffect(() => {
+    if (!isSignedIn) return;
+    const next: NavSnapshot = { view, previewFileId, showSettings, sharedFolder };
+    const current = readNav();
+    if (current && sameNav(current, next)) return;
+    if (current) window.history.pushState(next, '');
+    else window.history.replaceState(next, '');
+  }, [isSignedIn, view, previewFileId, showSettings, sharedFolder]);
+
+  useEffect(() => {
+    const onPopState = (e: PopStateEvent) => {
+      const snapshot = readNav(e.state);
+      if (!snapshot) return;
+      setView(snapshot.view);
+      setPreviewFileId(snapshot.previewFileId);
+      setShowSettings(snapshot.showSettings);
+      setSharedFolder(snapshot.sharedFolder);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const goBack = useCallback(() => {
+    if (window.history.length > 1) window.history.back();
+    else {
+      setPreviewFileId(null);
+      setShowSettings(false);
+    }
+  }, []);
 
   const openPalette = useCallback(() => setPaletteOpen(true), []);
 
@@ -105,6 +157,7 @@ function App() {
   const handleNavigate = (next: View) => {
     setPreviewFileId(null);
     setShowSettings(false);
+    setSharedFolder(null);
     setSearchQuery('');
     setView(next);
   };
@@ -112,6 +165,7 @@ function App() {
   const handleSearch = (query: string) => {
     setPreviewFileId(null);
     setShowSettings(false);
+    setSharedFolder(null);
     setSearchQuery(query);
     if (query.trim()) {
       if (view !== 'search') lastViewRef.current = view;
@@ -142,8 +196,15 @@ function App() {
     if (view === 'home') return <HomeScreen auth={auth} onOpenPreview={handleOpenPreview} />;
     if (view === 'trash') return <TrashScreen />;
     if (view === 'starred') return <StarredScreen />;
+    if (view === 'insights') return <InsightsScreen onOpenPreview={handleOpenPreview} />;
     if (view === 'recent') return <RecentScreen onOpenPreview={handleOpenPreview} />;
-    if (view === 'shared') return <SharedWithMeScreen onOpenPreview={handleOpenPreview} />;
+    if (view === 'shared') {
+      return sharedFolder ? (
+        <SharedFolderScreen key={sharedFolder.id} root={sharedFolder} onBack={() => setSharedFolder(null)} onOpenPreview={handleOpenPreview} />
+      ) : (
+        <SharedWithMeScreen onOpenPreview={handleOpenPreview} onOpenFolder={(id, name) => setSharedFolder({ id, name })} />
+      );
+    }
     return null; // 'my-drive' stays mounted below so folder position survives opening a file
   };
 
@@ -164,8 +225,8 @@ function App() {
               </div>
             )}
             <Suspense fallback={overlay === 'preview' ? <PreviewSkeleton /> : <PageSkeleton />}>
-              {overlay === 'settings' && <SettingsScreen auth={auth} onBack={() => setShowSettings(false)} onSignOut={resetSession} />}
-              {overlay === 'preview' && previewFileId && <PreviewScreen fileId={previewFileId} onBack={() => setPreviewFileId(null)} />}
+              {overlay === 'settings' && <SettingsScreen auth={auth} onBack={goBack} onSignOut={resetSession} />}
+              {overlay === 'preview' && previewFileId && <PreviewScreen fileId={previewFileId} onBack={goBack} />}
             </Suspense>
             {overlay === null && view !== 'my-drive' && (
               <div key={view} className="animate-in fade-in-0 duration-200">{renderView()}</div>

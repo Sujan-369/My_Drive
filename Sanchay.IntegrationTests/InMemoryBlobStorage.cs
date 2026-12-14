@@ -23,4 +23,7 @@ public sealed class InMemoryBlobStorage : IBlobStorageService
         _blobs.TryRemove(blobPath, out _);
         return Task.CompletedTask;
     }
+
+    public Uri GetReadUrl(string blobPath, string fileName, string contentType, bool asAttachment, DateTimeOffset expiresOn) =>
+        new($"https://blob.test/{blobPath}?download={asAttachment}&exp={expiresOn.ToUnixTimeSeconds()}");
 }

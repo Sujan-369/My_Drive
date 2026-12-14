@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Sanchay.Core.Interfaces;
+using Sanchay.Core.Models;
 using Sanchay.Infrastructure.Data;
 
 namespace Sanchay.Infrastructure.BackgroundJobs;
@@ -55,6 +56,7 @@ public sealed class TrashPurgeService(
             {
                 await blobStorageService.DeleteAsync(version.BlobPath);
             }
+            await blobStorageService.DeleteAsync(BlobPaths.Thumbnail(file.OrganizationId, file.Id));
             dbContext.DriveFiles.Remove(file);
         }
 

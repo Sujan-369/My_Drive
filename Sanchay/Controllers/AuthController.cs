@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Sanchay.Contracts.Auth;
 using Sanchay.Core.Interfaces;
 
@@ -16,6 +17,7 @@ public sealed class AuthController(
 ) : ControllerBase
 {
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     [HttpPost("google")]
     public async Task<ActionResult<AuthResponse>> SignInWithGoogle(
         [FromBody] GoogleSignInRequest request

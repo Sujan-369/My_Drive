@@ -5,6 +5,7 @@ using Sanchay.Contracts.Files;
 using Sanchay.Contracts.Sharing;
 using Sanchay.Core.Entities;
 using Sanchay.Core.Interfaces;
+using Sanchay.Core.Models;
 using Sanchay.Filters;
 
 namespace Sanchay.Controllers;
@@ -266,6 +267,7 @@ public sealed class FilesController(
         {
             await blobStorageService.DeleteAsync(version.BlobPath);
         }
+        await blobStorageService.DeleteAsync(BlobPaths.Thumbnail(file.OrganizationId, file.Id));
         await fileRepository.DeletePermanentAsync(file);
         return NoContent();
     }
@@ -341,6 +343,44 @@ public sealed class FilesController(
         return Ok(grant.ToResponse(request.RecipientEmail));
     }
 
+    [HttpGet("{id:guid}/url")]
+    public async Task<ActionResult<FileUrlResponse>> GetUrl(Guid id, [FromQuery] bool download = false)
+    {
+        var file = await fileRepository.GetByIdAsync(id);
+        if (file is null)
+            return NotFound();
+
+        var version = file.Versions.First(v => v.Id == file.CurrentVersionId);
+        var contentType = ContentTypeFor(file.Name);
+        var expiresOn = UrlExpiry();
+        var url = blobStorageService.GetReadUrl(version.BlobPath, file.Name, contentType, download, expiresOn);
+        return Ok(new FileUrlResponse(url.ToString(), contentType, expiresOn));
+    }
+
+    [HttpPut("{id:guid}/thumbnail")]
+    public async Task<ActionResult<FileUrlResponse>> PutThumbnail(Guid id, IFormFile thumbnail)
+    {
+        var file = await fileRepository.GetByIdAsync(id);
+        if (file is null)
+            return NotFound();
+        if (!await permissionService.CanEditAsync(ShareResourceType.File, file.Id, file.OrganizationId))
+            return Forbid();
+        if (!IsThumbnailable(file.Name))
+            return BadRequest(new { message = "This file type doesn't use thumbnails." });
+        if (thumbnail.Length is 0 or > 512 * 1024)
+            return BadRequest(new { message = "A thumbnail must be between 1 byte and 512 KB." });
+
+        var path = BlobPaths.Thumbnail(file.OrganizationId, file.Id);
+        await blobStorageService.DeleteAsync(path);
+        await using var stream = thumbnail.OpenReadStream();
+        await blobStorageService.UploadAsync(stream, path, "image/webp");
+
+        var expiresOn = UrlExpiry();
+        // A unique file name makes the URL unique, so browsers don't reuse a cached 404 for the old one.
+        var url = blobStorageService.GetReadUrl(path, $"thumb-{DateTime.UtcNow.Ticks}.webp", "image/webp", false, expiresOn);
+        return Ok(new FileUrlResponse(url.ToString(), "image/webp", expiresOn));
+    }
+
     [HttpGet("{id:guid}/detail")]
     public async Task<ActionResult<FileDetailResponse>> GetDetail(Guid id)
     {
@@ -365,7 +405,8 @@ public sealed class FilesController(
                 file.CreatedAt,
                 file.ModifiedAt,
                 file.IsStarred,
-                versions
+                versions,
+                file.OrganizationId == currentOrganizationProvider.OrganizationId
             )
         );
     }
@@ -376,6 +417,10 @@ public sealed class FilesController(
         var file = await fileRepository.GetByIdAsync(id);
         if (file is null)
             return NotFound();
+
+        // Only the owning organization may see who else has access.
+        if (file.OrganizationId != currentOrganizationProvider.OrganizationId)
+            return Ok(Array.Empty<ShareInfoResponse>());
 
         var shares = await shareRepository.GetSharesForResourceAsync(ShareResourceType.File, id);
         return Ok(
@@ -391,7 +436,38 @@ public sealed class FilesController(
         );
     }
 
-    private static FileResponse ToResponse(DriveFile file, bool isShared = false) =>
+    private static readonly FileExtensionContentTypeProvider ContentTypes = new();
+
+    private static readonly HashSet<string> ThumbnailExtensions =
+    [
+        ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".mp4", ".webm", ".mov", ".m4v", ".pdf",
+    ];
+
+    private static string ContentTypeFor(string fileName)
+    {
+        if (!ContentTypes.TryGetContentType(fileName, out var type))
+            return "application/octet-stream";
+        return type is "text/html" or "application/xhtml+xml" ? "text/plain" : type;
+    }
+
+    // Expires on a clock-hour boundary 1-2 hours out, so repeat requests in the same hour get the same URL.
+    private static DateTimeOffset UrlExpiry()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, 0, 0, TimeSpan.Zero).AddHours(2);
+    }
+
+    private static bool IsThumbnailable(string fileName) =>
+        ThumbnailExtensions.Contains(Path.GetExtension(fileName).ToLowerInvariant());
+
+    private string? ThumbnailUrl(DriveFile file) =>
+        IsThumbnailable(file.Name)
+            ? blobStorageService
+                .GetReadUrl(BlobPaths.Thumbnail(file.OrganizationId, file.Id), "thumbnail.webp", "image/webp", false, UrlExpiry())
+                .ToString()
+            : null;
+
+    private FileResponse ToResponse(DriveFile file, bool isShared = false) =>
         new(
             file.Id,
             file.Name,
@@ -402,6 +478,7 @@ public sealed class FilesController(
             file.ModifiedAt,
             file.DeletedAt,
             file.IsStarred,
-            isShared
+            isShared,
+            ThumbnailUrl(file)
         );
 }

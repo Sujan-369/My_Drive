@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Sanchay.Core.Entities;
 using Sanchay.Core.Interfaces;
+using Sanchay.Core.Models;
 using Sanchay.Infrastructure.Data;
 
 namespace Sanchay.Infrastructure.Repositories;
@@ -23,21 +24,48 @@ public sealed class FileRepository(
         if (candidate is null)
             return null;
 
-        var hasAccess = await dbContext.Shares.AnyAsync(s =>
+        var sharedDirectly = await dbContext.Shares.AnyAsync(s =>
             s.ResourceType == ShareResourceType.File
             && s.ResourceId == id
             && s.SharedWithUserId == currentUserProvider.UserId
             && (s.ExpiresAt == null || s.ExpiresAt > DateTime.UtcNow)
         );
+        var sharedViaFolder =
+            !sharedDirectly
+            && candidate.FolderId is { } folderId
+            && await FolderAccess.HasSharedAccessAsync(dbContext, currentUserProvider.UserId, folderId);
 
-        return hasAccess ? candidate : null;
+        return sharedDirectly || sharedViaFolder ? candidate : null;
     }
 
-    public async Task<IReadOnlyList<DriveFile>> GetByFolderIdAsync(Guid? folderId) =>
-        await dbContext
+    public async Task<IReadOnlyList<DriveFile>> GetByFolderIdAsync(Guid? folderId)
+    {
+        if (folderId is { } id && !await dbContext.Folders.AnyAsync(f => f.Id == id))
+        {
+            // Not one of our own folders: allow it only if it was shared with us, directly or via a parent.
+            var ownerOrgId = await dbContext
+                .Folders.IgnoreQueryFilters()
+                .Where(f => f.Id == id && !f.IsDeleted)
+                .Select(f => f.OrganizationId)
+                .FirstOrDefaultAsync();
+            if (
+                ownerOrgId == Guid.Empty
+                || !await FolderAccess.HasSharedAccessAsync(dbContext, currentUserProvider.UserId, id)
+            )
+                return [];
+
+            return await dbContext
+                .DriveFiles.IgnoreQueryFilters()
+                .Where(f => f.FolderId == id && f.OrganizationId == ownerOrgId && !f.IsDeleted)
+                .OrderBy(f => f.Name)
+                .ToListAsync();
+        }
+
+        return await dbContext
             .DriveFiles.Where(f => f.FolderId == folderId)
             .OrderBy(f => f.Name)
             .ToListAsync();
+    }
 
     public async Task AddAsync(DriveFile file)
     {
@@ -96,10 +124,11 @@ public sealed class FileRepository(
     public async Task<long> GetTotalSizeAsync() => await dbContext.DriveFiles.SumAsync(f => f.Size);
 
     public async Task<long> GetTotalSizeIncludingTrashAsync() =>
-    await dbContext
-        .DriveFiles.IgnoreQueryFilters()
-        .Where(f => f.OrganizationId == currentOrganizationProvider.OrganizationId)
-        .SumAsync(f => f.Size);
+        await dbContext
+            .DriveFiles.IgnoreQueryFilters()
+            .Where(f => f.OrganizationId == currentOrganizationProvider.OrganizationId)
+            .SumAsync(f => f.Size);
+
     public async Task<IReadOnlyList<DriveFile>> GetRecentAsync(int take, DateTime? after)
     {
         var query = dbContext.DriveFiles.AsQueryable();
@@ -112,4 +141,9 @@ public sealed class FileRepository(
             .Take(take)
             .ToListAsync();
     }
+
+    public async Task<IReadOnlyList<FileStat>> GetStatsAsync() =>
+        await dbContext
+            .DriveFiles.Select(f => new FileStat(f.Id, f.Name, f.Size, f.CreatedAt))
+            .ToListAsync();
 }
