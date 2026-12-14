@@ -1,6 +1,6 @@
 <div align="center">
 
-# Sanchay <sub>सञ्चय</sub>
+# संचय
 
 **A multi-tenant document management system for teams, built end to end as a self-directed internship project.**
 
@@ -27,7 +27,7 @@
 
 ## What is this?
 
-Sanchay is a document management system for teams and small organizations. Sign in with Google, organize files in nested folders, preview PDFs, share with teammates, and stay within a per-organization storage quota.
+संचय (Sanchay) is a document management system for teams and small organizations. Sign in with Google, organize files in nested folders, preview PDFs, share with teammates, and stay within a per-organization storage quota.
 
 It is also a **learning project**. It started as a self-directed internship project and grew into a deliberate exercise in building and operating a real service: multi-tenancy, authentication, clean layering, automated tests against a real database, containerized deployment, and a CI/CD pipeline that ships to Azure without storing any cloud credentials.
 

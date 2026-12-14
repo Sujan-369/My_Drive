@@ -1,66 +1,62 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { ChevronRight, Folder, Upload } from 'lucide-react';
 import { useFolders, useCreateFolder, useToggleStarFolder, useRenameFolder, useMoveFolder } from '../folders/useFolders';
 import { foldersApi } from '../folders/foldersApi';
 import { useFiles, useUploadFiles, useToggleStarFile, useRenameFile, useMoveFile } from './useFiles';
 import { filesApi } from './filesApi';
 import { useFileDrop } from './useFileDrop';
 import { useViewMode } from './useViewMode';
+import { itemKey, useItemDrag } from './useItemDrag';
 import { DropOverlay } from './DropOverlay';
 import { UploadErrors } from './UploadErrors';
 import { ItemGrid } from './ItemGrid';
 import { BulkActionBar } from './BulkActionBar';
 import { SelectBox } from './SelectBox';
 import { RowActions } from './RowActions';
+import { SharedBadge, StarButton } from './ItemBits';
 import type { Target } from './types';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
+import { EmptyState } from '@/components/EmptyState';
 import { FileTypeIcon } from '@/components/FileTypeIcon';
+import { PageHeader } from '@/components/PageHeader';
+import { GridSkeleton, TableSkeleton } from '@/components/skeletons';
+import { ViewToggle } from '@/components/ViewToggle';
 import { NewFolderDialog } from '../folders/NewFolderDialog';
 import { RenameDialog } from '../folders/RenameDialog';
 import { MoveDialog } from '../folders/MoveDialog';
 import { ShareDialog } from '../sharing/ShareDialog';
 import { downloadFile } from '@/lib/downloadFile';
+import { formatModified } from '@/lib/format';
 import { formatBytes } from '@/lib/formatBytes';
-import { Folder, Upload, ChevronRight, Star, List, LayoutGrid } from 'lucide-react';
+import { prefetchFolder } from '@/lib/prefetch';
+import { cn } from '@/lib/utils';
 
 interface BreadcrumbEntry { id: string | null; name: string; }
-interface FileBrowserProps { onOpenPreview: (fileId: string) => void; }
+interface FileBrowserProps { onOpenPreview: (fileId: string) => void; active: boolean; }
 type SortKey = 'name' | 'modified' | 'size';
 type SelectableItem = Target & { starred: boolean };
 
 const sortLabels: Record<SortKey, string> = { name: 'Name', modified: 'Last modified', size: 'Size' };
-const listVariants = { hidden: {}, visible: { transition: { staggerChildren: 0.03 } } };
-const itemVariants = { hidden: { opacity: 0, y: 4 }, visible: { opacity: 1, y: 0 } };
-const viewOptions = [
-  { mode: 'list', icon: List, label: 'List view' },
-  { mode: 'grid', icon: LayoutGrid, label: 'Grid view' },
-] as const;
-const DRAG_HOLD_MS = 150;
-// Press-and-hold drag is a mouse interaction; on touch it fights with scrolling.
-const canDrag = typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches;
-const keyOf = (type: Target['type'], id: string) => `${type}:${id}`;
+const rowClass = 'group transition-colors';
+const th = 'py-2.5 text-left text-xs font-medium text-muted-foreground';
 
-export function FileBrowser({ onOpenPreview }: FileBrowserProps) {
+export function FileBrowser({ onOpenPreview, active }: FileBrowserProps) {
   const queryClient = useQueryClient();
   const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbEntry[]>([{ id: null, name: 'Documents' }]);
-  const currentFolderId = breadcrumbs[breadcrumbs.length - 1].id;
+  const current = breadcrumbs[breadcrumbs.length - 1];
+  const currentFolderId = current.id;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [sortKey, setSortKey] = useState<SortKey>('name');
-  const [viewMode, setViewMode] = useViewMode();
+  const [viewMode, setViewMode] = useViewMode('files');
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [bulkBusy, setBulkBusy] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [bulkMoveOpen, setBulkMoveOpen] = useState(false);
   const [shareTarget, setShareTarget] = useState<Target | null>(null);
   const [renameTarget, setRenameTarget] = useState<Target | null>(null);
   const [moveTarget, setMoveTarget] = useState<Target | null>(null);
-  const [draggedItem, setDraggedItem] = useState<Target | null>(null);
-  const [dropTargetId, setDropTargetId] = useState<string | 'root' | undefined>(undefined);
-  const [draggableId, setDraggableId] = useState<string | null>(null);
-  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { data: folders, isLoading: foldersLoading } = useFolders(currentFolderId);
   const { data: files, isLoading: filesLoading } = useFiles(currentFolderId);
@@ -90,18 +86,16 @@ export function FileBrowser({ onOpenPreview }: FileBrowserProps) {
   );
   const itemCount = sortedFolders.length + sortedFiles.length;
   const hasContent = itemCount > 0;
-  const framed = viewMode === 'list' || !hasContent;
 
   // Selection -----------------------------------------------------------------
   const itemIndex = useMemo(() => {
     const index = new Map<string, SelectableItem>();
-    for (const f of sortedFolders) index.set(keyOf('folders', f.id), { type: 'folders', id: f.id, name: f.name, starred: f.isStarred });
-    for (const f of sortedFiles) index.set(keyOf('files', f.id), { type: 'files', id: f.id, name: f.name, starred: f.isStarred });
+    for (const f of sortedFolders) index.set(itemKey({ type: 'folders', id: f.id }), { type: 'folders', id: f.id, name: f.name, starred: f.isStarred });
+    for (const f of sortedFiles) index.set(itemKey({ type: 'files', id: f.id }), { type: 'files', id: f.id, name: f.name, starred: f.isStarred });
     return index;
   }, [sortedFolders, sortedFiles]);
-  const selectedItems = [...selected]
-    .map((key) => itemIndex.get(key))
-    .filter((item): item is SelectableItem => item !== undefined);
+  const selectedItems = [...selected].map((key) => itemIndex.get(key)).filter((item): item is SelectableItem => item !== undefined);
+  const allSelected = hasContent && selectedItems.length === itemCount;
   const selectBoxClass = selected.size > 0 ? '' : 'sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100';
 
   const clearSelection = () => setSelected(new Set());
@@ -114,7 +108,7 @@ export function FileBrowser({ onOpenPreview }: FileBrowserProps) {
       return next;
     });
 
-  // Bulk operations -----------------------------------------------------------
+  // Batch operations (bulk bar, keyboard, drag and drop) ------------------------
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ['folders'] }),
@@ -126,9 +120,7 @@ export function FileBrowser({ onOpenPreview }: FileBrowserProps) {
     const ok = items.filter((_, i) => results[i].status === 'fulfilled');
     const failure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
     const failureMessage = failure
-      ? failure.reason instanceof Error
-        ? failure.reason.message
-        : 'Something went wrong. Please try again.'
+      ? failure.reason instanceof Error ? failure.reason.message : 'Something went wrong. Please try again.'
       : null;
     return { ok, failureMessage };
   };
@@ -141,10 +133,10 @@ export function FileBrowser({ onOpenPreview }: FileBrowserProps) {
 
   const trashItems = async (items: Target[]) => {
     if (items.length === 0) return;
-    setBulkBusy(true);
+    setBusy(true);
     const { ok, failureMessage } = await runBatch(items, (i) => (i.type === 'folders' ? foldersApi.delete(i.id) : filesApi.delete(i.id)));
     await refresh();
-    setBulkBusy(false);
+    setBusy(false);
     clearSelection();
     if (failureMessage) toast.error(failureMessage);
     if (ok.length > 0) {
@@ -157,53 +149,63 @@ export function FileBrowser({ onOpenPreview }: FileBrowserProps) {
   const starSelected = async () => {
     const makeStarred = !selectedItems.every((i) => i.starred);
     const targets = selectedItems.filter((i) => i.starred !== makeStarred);
-    setBulkBusy(true);
+    setBusy(true);
     const { ok, failureMessage } = await runBatch(targets, (i) => {
       if (i.type === 'folders') return makeStarred ? foldersApi.star(i.id) : foldersApi.unstar(i.id);
       return makeStarred ? filesApi.star(i.id) : filesApi.unstar(i.id);
     });
     await refresh();
-    setBulkBusy(false);
+    setBusy(false);
     clearSelection();
     if (failureMessage) toast.error(failureMessage);
     if (ok.length > 0) toast.success(makeStarred ? 'Added to Starred' : 'Removed from Starred');
   };
 
-  const moveSelected = async (targetFolderId: string | null) => {
-    setBulkBusy(true);
-    const { ok, failureMessage } = await runBatch(selectedItems, (i) =>
+  /** Returns how many items actually moved. */
+  const moveItems = async (items: Target[], targetFolderId: string | null) => {
+    setBusy(true);
+    const { ok, failureMessage } = await runBatch(items, (i) =>
       i.type === 'folders' ? foldersApi.move(i.id, targetFolderId) : filesApi.move(i.id, targetFolderId)
     );
     await refresh();
-    setBulkBusy(false);
+    setBusy(false);
     if (failureMessage) toast.error(failureMessage);
-    if (ok.length === 0) return; // keep the dialog open so the user can pick another folder
-    toast.success(ok.length === 1 ? 'Moved' : `Moved ${ok.length} items`);
-    setBulkMoveOpen(false);
-    clearSelection();
+    if (ok.length > 0) toast.success(ok.length === 1 ? 'Moved' : `Moved ${ok.length} items`);
+    return ok.length;
   };
 
-  // Keyboard: Esc clears, Ctrl+A selects all, Delete trashes the selection. Ignored while typing or in overlays.
-  // Register the listener once; the handler is kept fresh via an effect so it
-  // always sees current state without re-subscribing on every render.
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target;
-      if (target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
-      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return;
-      if (e.key === 'Escape' && selected.size > 0) {
-        clearSelection();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && hasContent) {
-        e.preventDefault();
-        selectAll();
-      } else if (e.key === 'Delete' && selectedItems.length > 0) {
-        e.preventDefault();
-        void trashItems(selectedItems);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+  // Drag and drop: one hook serves rows, tiles and breadcrumbs, and carries the whole selection.
+  const drag = useItemDrag({
+    getDragItems: (item) => (selected.has(itemKey(item)) ? selectedItems : [item]),
+    onDropOnFolder: (items, folderId) => {
+      void moveItems(items, folderId).then((moved) => {
+        if (moved > 0) clearSelection();
+      });
+    },
   });
+
+  // Keyboard: Esc clears, Ctrl+A selects all, Delete trashes the selection. Only while this view is on screen.
+  const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyHandler.current = (e) => {
+    if (!active) return;
+    const target = e.target;
+    if (target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
+    if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return;
+    if (e.key === 'Escape' && selected.size > 0) {
+      clearSelection();
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && hasContent) {
+      e.preventDefault();
+      selectAll();
+    } else if (e.key === 'Delete' && selectedItems.length > 0) {
+      e.preventDefault();
+      void trashItems(selectedItems);
+    }
+  };
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => keyHandler.current(e);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
 
   // Navigation and single-item flows --------------------------------------------
   const navigateInto = (id: string, name: string) => {
@@ -214,15 +216,7 @@ export function FileBrowser({ onOpenPreview }: FileBrowserProps) {
     clearSelection();
     setBreadcrumbs((prev) => prev.slice(0, index + 1));
   };
-  const startHold = (id: string) => {
-    if (!canDrag) return;
-    holdTimerRef.current = setTimeout(() => setDraggableId(id), DRAG_HOLD_MS);
-  };
-  const cancelHold = () => {
-    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
-    holdTimerRef.current = null;
-    setDraggableId(null);
-  };
+  const hoverFolder = (id: string) => prefetchFolder(queryClient, id);
 
   const handleFilesSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = Array.from(e.target.files ?? []);
@@ -232,274 +226,233 @@ export function FileBrowser({ onOpenPreview }: FileBrowserProps) {
 
   const handleRename = (newName: string) => {
     if (!renameTarget) return;
-    if (renameTarget.type === 'folders') {
-      renameFolder.mutate({ id: renameTarget.id, name: newName }, { onSuccess: () => setRenameTarget(null) });
-    } else {
-      renameFile.mutate({ id: renameTarget.id, name: newName }, { onSuccess: () => setRenameTarget(null) });
-    }
+    const options = { onSuccess: () => setRenameTarget(null) };
+    if (renameTarget.type === 'folders') renameFolder.mutate({ id: renameTarget.id, name: newName }, options);
+    else renameFile.mutate({ id: renameTarget.id, name: newName }, options);
   };
 
   const handleMove = (targetFolderId: string | null) => {
     if (!moveTarget) return;
-    if (moveTarget.type === 'folders') {
-      moveFolder.mutate({ id: moveTarget.id, newParentFolderId: targetFolderId }, { onSuccess: () => setMoveTarget(null) });
-    } else {
-      moveFile.mutate({ id: moveTarget.id, newFolderId: targetFolderId }, { onSuccess: () => setMoveTarget(null) });
-    }
+    const options = { onSuccess: () => setMoveTarget(null) };
+    if (moveTarget.type === 'folders') moveFolder.mutate({ id: moveTarget.id, newParentFolderId: targetFolderId }, options);
+    else moveFile.mutate({ id: moveTarget.id, newFolderId: targetFolderId }, options);
   };
 
-  // Drag-and-drop: dragged item lives in React state rather than relying on
-  // DataTransfer.getData(), which browsers only allow reading on drop, not
-  // during dragover — state is what lets us highlight the live drop target.
-  const handleDrop = (targetFolderId: string | null) => {
-    if (!draggedItem) return;
-    if (draggedItem.type === 'folders' && draggedItem.id === targetFolderId) {
-      setDraggedItem(null);
-      setDropTargetId(undefined);
-      return;
-    }
-    if (draggedItem.type === 'folders') {
-      moveFolder.mutate({ id: draggedItem.id, newParentFolderId: targetFolderId });
-    } else {
-      moveFile.mutate({ id: draggedItem.id, newFolderId: targetFolderId });
-    }
-    setDraggedItem(null);
-    setDropTargetId(undefined);
-  };
-
-  const starButton = 'size-11 sm:size-9';
+  const openPicker = () => fileInputRef.current?.click();
 
   return (
     <div {...drop.props} className="relative min-h-full">
       {drop.isDragging && <DropOverlay />}
-      <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
-        {breadcrumbs.map((crumb, index) => {
-          const isAncestor = index < breadcrumbs.length - 1;
-          const dropKey = crumb.id ?? 'root';
-          return (
-            <span key={dropKey} className="flex items-center gap-1">
-              {index > 0 && <ChevronRight className="size-3.5" />}
-              <button
-                onClick={() => navigateToBreadcrumb(index)}
-                onDragOver={isAncestor ? (e) => { e.preventDefault(); setDropTargetId(dropKey); } : undefined}
-                onDragLeave={isAncestor ? () => setDropTargetId((c) => (c === dropKey ? undefined : c)) : undefined}
-                onDrop={isAncestor ? (e) => { e.preventDefault(); handleDrop(crumb.id); } : undefined}
-                className={`rounded px-1.5 py-1 transition-colors ${
-                  dropTargetId === dropKey ? 'bg-primary/10 text-primary ring-1 ring-inset ring-primary' : 'hover:bg-white/5 hover:text-foreground'
-                } ${!isAncestor ? 'font-medium text-foreground' : ''}`}
-              >
-                {crumb.name}
-              </button>
-            </span>
-          );
-        })}
-      </nav>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Button onClick={() => fileInputRef.current?.click()} disabled={uploader.isPending}>
-          <Upload className="size-4" />
-          {uploader.isPending ? 'Uploading...' : 'Upload File'}
-        </Button>
-        <input ref={fileInputRef} type="file" multiple onChange={handleFilesSelected} className="hidden" />
-        <NewFolderDialog
-          onCreate={(name, options) => createFolder.mutate(name, options)}
-          isPending={createFolder.isPending}
-          error={createFolder.error?.message}
-        />
-      </div>
+      {breadcrumbs.length > 1 && (
+        <nav aria-label="Breadcrumb" className="mb-3 flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+          {breadcrumbs.map((crumb, index) => {
+            const isAncestor = index < breadcrumbs.length - 1;
+            const dropKey = crumb.id ?? 'root';
+            return (
+              <span key={dropKey} className="flex items-center gap-1">
+                {index > 0 && <ChevronRight className="size-3.5" />}
+                <button
+                  onClick={() => navigateToBreadcrumb(index)}
+                  {...(isAncestor ? drag.dropProps(crumb.id, dropKey) : {})}
+                  className={cn(
+                    'rounded px-1.5 py-1 transition-colors',
+                    drag.dropTarget === dropKey ? 'bg-primary/10 text-primary ring-1 ring-inset ring-primary' : 'hover:bg-foreground/5 hover:text-foreground',
+                    !isAncestor && 'font-medium text-foreground'
+                  )}
+                >
+                  {crumb.name}
+                </button>
+              </span>
+            );
+          })}
+        </nav>
+      )}
+
+      <PageHeader
+        title={current.name}
+        description={isLoading ? undefined : `${itemCount} ${itemCount === 1 ? 'item' : 'items'}`}
+        actions={
+          <>
+            <NewFolderDialog onCreate={(name, options) => createFolder.mutate(name, options)} isPending={createFolder.isPending} error={createFolder.error?.message} />
+            <Button onClick={openPicker} disabled={uploader.isPending}>
+              <Upload className="size-4" />
+              {uploader.isPending ? 'Uploading…' : 'Upload'}
+            </Button>
+            <input ref={fileInputRef} type="file" multiple onChange={handleFilesSelected} className="hidden" />
+          </>
+        }
+      />
       <UploadErrors errors={uploader.errors} onDismiss={uploader.clearErrors} />
 
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <span className="text-xs text-muted-foreground">
-          {isLoading ? '' : `${itemCount} ${itemCount === 1 ? 'item' : 'items'}`}
-        </span>
-        <div className="flex items-center gap-2">
-          <div role="group" aria-label="View" className="inline-flex rounded-lg border border-border bg-muted p-0.5">
-            {viewOptions.map(({ mode, icon: Icon, label }) => (
-              <button
-                key={mode}
-                type="button"
-                aria-label={label}
-                aria-pressed={viewMode === mode}
-                onClick={() => setViewMode(mode)}
-                className={`flex size-7 items-center justify-center rounded-md transition-colors ${
-                  viewMode === mode ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <Icon className="size-4" />
-              </button>
-            ))}
-          </div>
-          <Select value={sortKey} onValueChange={(value) => setSortKey(value as SortKey)}>
-            <SelectTrigger size="sm" className="w-40" aria-label="Sort by">
-              <SelectValue>{`Sort: ${sortLabels[sortKey]}`}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="name">Name</SelectItem>
-              <SelectItem value="modified">Last modified</SelectItem>
-              <SelectItem value="size">Size</SelectItem>
-            </SelectContent>
-          </Select>
+      <div className="mb-3 flex items-center justify-end gap-2">
+        <ViewToggle value={viewMode} onChange={setViewMode} />
+        <Select value={sortKey} onValueChange={(value) => setSortKey(value as SortKey)}>
+          <SelectTrigger size="sm" className="w-40" aria-label="Sort by">
+            <SelectValue>{`Sort: ${sortLabels[sortKey]}`}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="name">Name</SelectItem>
+            <SelectItem value="modified">Last modified</SelectItem>
+            <SelectItem value="size">Size</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {isLoading ? (
+        viewMode === 'grid' ? <GridSkeleton /> : <TableSkeleton />
+      ) : !hasContent ? (
+        <div className="py-4">
+          <EmptyState
+            variant="folder"
+            title="This folder is empty"
+            description="Drag files here, or upload a file or create a folder to get started."
+            action={<Button onClick={openPicker}><Upload className="size-4" />Upload a file</Button>}
+          />
         </div>
-      </div>
-
-      <div className={framed ? 'overflow-hidden rounded-xl border border-border bg-card/40' : ''}>
-        {isLoading && (
-          <div className="divide-y divide-border">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="flex items-center gap-3 px-4 py-3.5">
-                <Skeleton className="size-5 shrink-0 rounded" />
-                <Skeleton className="h-4 w-2/5" />
-              </div>
-            ))}
-          </div>
-        )}
-        {!isLoading && !hasContent && (
-          <div className="px-6 py-16 text-center">
-            <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-primary/10">
-              <Folder className="size-7 text-primary" />
-            </div>
-            <p className="text-sm font-medium">This folder is empty</p>
-            <p className="mt-1 text-sm text-muted-foreground">Drag files here, or upload a file or create a folder to get started.</p>
-            <Button className="mt-4" onClick={() => fileInputRef.current?.click()}>
-              <Upload className="size-4" />
-              Upload a file
-            </Button>
-          </div>
-        )}
-        {!isLoading && hasContent && viewMode === 'grid' && (
-          <ItemGrid
-            folders={sortedFolders}
-            files={sortedFiles}
-            selected={selected}
-            selectionActive={selected.size > 0}
-            onToggleSelect={toggleSelect}
-            onOpenFolder={navigateInto}
-            onOpenFile={onOpenPreview}
-            onToggleStarFolder={(id, starred) => toggleStarFolder.mutate({ id, starred })}
-            onToggleStarFile={(id, starred) => toggleStarFile.mutate({ id, starred })}
-            onShare={setShareTarget}
-            onRename={setRenameTarget}
-            onMove={setMoveTarget}
-            onDelete={(target) => void trashItems([target])}
-            onDownload={(id, name) => downloadFile(id, name)}
-          />
-        )}
-        {!isLoading && hasContent && viewMode === 'list' && (
-          <motion.div className="divide-y divide-border" variants={listVariants} initial="hidden" animate="visible">
-            {sortedFolders.map((folder) => {
-              const key = keyOf('folders', folder.id);
-              const isSelected = selected.has(key);
-              return (
-                <motion.div key={folder.id} variants={itemVariants}>
-                  <div
-                    draggable={draggableId === folder.id}
-                    onPointerDown={() => startHold(folder.id)}
-                    onPointerUp={cancelHold}
-                    onPointerLeave={cancelHold}
-                    onDragStart={() => setDraggedItem({ type: 'folders', id: folder.id, name: folder.name })}
-                    onDragEnd={() => { setDraggedItem(null); setDropTargetId(undefined); cancelHold(); }}
-                    onDragOver={(e) => { e.preventDefault(); setDropTargetId(folder.id); }}
-                    onDragLeave={() => setDropTargetId((c) => (c === folder.id ? undefined : c))}
-                    onDrop={(e) => { e.preventDefault(); handleDrop(folder.id); }}
-                    onClick={(e) => { if (e.target === e.currentTarget) navigateInto(folder.id, folder.name); }}
-                    className={`group relative flex items-center gap-3 py-1.5 pl-4 pr-2 transition-colors sm:py-2.5 ${
-                      draggableId === folder.id ? 'cursor-grab active:cursor-grabbing' : ''
-                    } ${
-                      dropTargetId === folder.id ? 'bg-primary/10 ring-1 ring-inset ring-primary' : isSelected ? 'bg-primary/5' : 'hover:bg-white/3'
-                    } ${draggedItem?.id === folder.id ? 'opacity-40' : ''}`}
+      ) : viewMode === 'grid' ? (
+        <ItemGrid
+          folders={sortedFolders}
+          files={sortedFiles}
+          selected={selected}
+          selectionActive={selected.size > 0}
+          draggedKeys={drag.draggedKeys}
+          dropTarget={drag.dropTarget}
+          dragProps={drag.dragProps}
+          dropProps={drag.dropProps}
+          onToggleSelect={toggleSelect}
+          onOpenFolder={navigateInto}
+          onHoverFolder={hoverFolder}
+          onOpenFile={onOpenPreview}
+          onToggleStarFolder={(id, starred) => toggleStarFolder.mutate({ id, starred })}
+          onToggleStarFile={(id, starred) => toggleStarFile.mutate({ id, starred })}
+          onShare={setShareTarget}
+          onRename={setRenameTarget}
+          onMove={setMoveTarget}
+          onDelete={(target) => void trashItems([target])}
+          onDownload={(id, name) => downloadFile(id, name)}
+        />
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-border bg-card">
+          <table className="w-full table-fixed text-sm">
+            <colgroup>
+              <col className="w-10" />
+              <col />
+              <col className="hidden w-36 md:table-column" />
+              <col className="hidden w-24 sm:table-column" />
+              <col className="hidden w-28 lg:table-column" />
+              <col className="w-24" />
+            </colgroup>
+            <thead>
+              <tr className="border-b border-border">
+                <th scope="col" className={cn(th, 'pl-3')}>
+                  <SelectBox checked={allSelected} onChange={() => (allSelected ? clearSelection() : selectAll())} label="Select all" />
+                </th>
+                <th scope="col" className={th}>Name</th>
+                <th scope="col" className={cn(th, 'hidden md:table-cell')}>Modified</th>
+                <th scope="col" className={cn(th, 'hidden pr-4 text-right sm:table-cell')}>Size</th>
+                <th scope="col" className={cn(th, 'hidden lg:table-cell')}>Owner</th>
+                <th scope="col" className={th}><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {sortedFolders.map((folder) => {
+                const target: Target = { type: 'folders', id: folder.id, name: folder.name };
+                const key = itemKey(target);
+                const isSelected = selected.has(key);
+                return (
+                  <tr
+                    key={folder.id}
+                    {...drag.dragProps(target)}
+                    {...drag.dropProps(folder.id, folder.id)}
+                    className={cn(rowClass, drag.dropTarget === folder.id ? 'bg-primary/15' : isSelected ? 'bg-primary/5' : 'hover:bg-foreground/5', drag.draggedKeys.has(key) && 'opacity-40')}
                   >
-                    <span className="absolute inset-y-0 left-0 w-0.5 bg-primary opacity-0 transition-opacity group-hover:opacity-100" />
-                    <SelectBox checked={isSelected} onChange={() => toggleSelect(key)} label={`Select ${folder.name}`} className={selectBoxClass} />
-                    <button onClick={() => navigateInto(folder.id, folder.name)} className={`flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left ${draggableId === folder.id ? 'cursor-grab active:cursor-grabbing' : ''}`}>
-                      <Folder className="size-5 shrink-0 text-primary/80" />
-                      <span className="truncate">{folder.name}</span>
-                    </button>
-                    {folder.isShared && <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">Shared</span>}
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className={starButton}
-                      aria-label={folder.isStarred ? `Remove star from ${folder.name}` : `Star ${folder.name}`}
-                      aria-pressed={folder.isStarred}
-                      onClick={() => toggleStarFolder.mutate({ id: folder.id, starred: folder.isStarred })}
-                    >
-                      <Star className={`size-4 ${folder.isStarred ? 'fill-primary text-primary' : 'text-muted-foreground'}`} />
-                    </Button>
-                    <RowActions
-                      onShare={() => setShareTarget({ type: 'folders', id: folder.id, name: folder.name })}
-                      onRename={() => setRenameTarget({ type: 'folders', id: folder.id, name: folder.name })}
-                      onMove={() => setMoveTarget({ type: 'folders', id: folder.id, name: folder.name })}
-                      onDelete={() => void trashItems([{ type: 'folders', id: folder.id, name: folder.name }])}
-                    />
-                  </div>
-                </motion.div>
-              );
-            })}
-            {sortedFiles.map((file) => {
-              const key = keyOf('files', file.id);
-              const isSelected = selected.has(key);
-              return (
-                <motion.div key={file.id} variants={itemVariants}>
-                  <div
-                    draggable={draggableId === file.id}
-                    onPointerDown={() => startHold(file.id)}
-                    onPointerUp={cancelHold}
-                    onPointerLeave={cancelHold}
-                    onDragStart={() => setDraggedItem({ type: 'files', id: file.id, name: file.name })}
-                    onDragEnd={() => { setDraggedItem(null); setDropTargetId(undefined); cancelHold(); }}
-                    onClick={(e) => { if (e.target === e.currentTarget) onOpenPreview(file.id); }}
-                    className={`group relative flex items-center gap-3 py-1.5 pl-4 pr-2 transition-colors sm:py-2.5 ${
-                      isSelected ? 'bg-primary/5' : 'hover:bg-white/3'
-                    } ${draggableId === file.id ? 'cursor-grab active:cursor-grabbing' : ''} ${draggedItem?.id === file.id ? 'opacity-40' : ''}`}
+                    <td className="pl-3"><SelectBox checked={isSelected} onChange={() => toggleSelect(key)} label={`Select ${folder.name}`} className={selectBoxClass} /></td>
+                    <td className="overflow-hidden py-0.5 pr-3">
+                      <button
+                        type="button"
+                        onClick={() => navigateInto(folder.id, folder.name)}
+                        onPointerEnter={() => hoverFolder(folder.id)} 
+                        title={folder.name}
+                        className="flex min-h-11 w-full min-w-0 items-center gap-3 text-left"
+                      >
+                        <Folder className="size-5 shrink-0 text-primary/80" />
+                        <span className="truncate font-medium">{folder.name}</span>
+                        {folder.isShared && <SharedBadge />}
+                      </button>
+                    </td>
+                    <td className="hidden text-muted-foreground md:table-cell">{formatModified(folder.modifiedAt)}</td>
+                    <td className="hidden pr-4 text-right tabular-nums text-muted-foreground sm:table-cell">—</td>
+                    <td className="hidden text-muted-foreground lg:table-cell">You</td>
+                    <td className="pr-1">
+                      <div className="flex items-center justify-end">
+                        <StarButton starred={folder.isStarred} name={folder.name} onClick={() => toggleStarFolder.mutate({ id: folder.id, starred: folder.isStarred })} />
+                        <RowActions
+                          onShare={() => setShareTarget(target)}
+                          onRename={() => setRenameTarget(target)}
+                          onMove={() => setMoveTarget(target)}
+                          onDelete={() => void trashItems([target])}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {sortedFiles.map((file) => {
+                const target: Target = { type: 'files', id: file.id, name: file.name };
+                const key = itemKey(target);
+                const isSelected = selected.has(key);
+                return (
+                  <tr
+                    key={file.id}
+                    {...drag.dragProps(target)}
+                    className={cn(rowClass, isSelected ? 'bg-primary/5' : 'hover:bg-foreground/5', drag.draggedKeys.has(key) && 'opacity-40')}
                   >
-                    <span className="absolute inset-y-0 left-0 w-0.5 bg-primary opacity-0 transition-opacity group-hover:opacity-100" />
-                    <SelectBox checked={isSelected} onChange={() => toggleSelect(key)} label={`Select ${file.name}`} className={selectBoxClass} />
-                    <FileTypeIcon name={file.name} className="size-5 shrink-0" />
-                    <button onClick={() => onOpenPreview(file.id)} className={`min-h-11 min-w-0 flex-1 text-left ${draggableId === file.id ? 'cursor-grab active:cursor-grabbing' : ''}`}>
-                      <span className="block truncate text-sm">{file.name}</span>
-                      <span className="block text-xs text-muted-foreground sm:hidden">{formatBytes(file.size)}</span>
-                    </button>
-                    {file.isShared && <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">Shared</span>}
-                    <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{formatBytes(file.size)}</span>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className={starButton}
-                      aria-label={file.isStarred ? `Remove star from ${file.name}` : `Star ${file.name}`}
-                      aria-pressed={file.isStarred}
-                      onClick={() => toggleStarFile.mutate({ id: file.id, starred: file.isStarred })}
-                    >
-                      <Star className={`size-4 ${file.isStarred ? 'fill-primary text-primary' : 'text-muted-foreground'}`} />
-                    </Button>
-                    <RowActions
-                      onShare={() => setShareTarget({ type: 'files', id: file.id, name: file.name })}
-                      onRename={() => setRenameTarget({ type: 'files', id: file.id, name: file.name })}
-                      onMove={() => setMoveTarget({ type: 'files', id: file.id, name: file.name })}
-                      onDelete={() => void trashItems([{ type: 'files', id: file.id, name: file.name }])}
-                      onDownload={() => downloadFile(file.id, file.name)}
-                    />
-                  </div>
-                </motion.div>
-              );
-            })}
-          </motion.div>
-        )}
-      </div>
+                    <td className="pl-3"><SelectBox checked={isSelected} onChange={() => toggleSelect(key)} label={`Select ${file.name}`} className={selectBoxClass} /></td>
+                    <td className="overflow-hidden py-0.5 pr-3">
+                      <button type="button" title={file.name} onClick={() => onOpenPreview(file.id)} className="flex min-h-11 w-full min-w-0 items-center gap-3 text-left">
+                        <FileTypeIcon name={file.name} className="size-5 shrink-0" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate">{file.name}</span>
+                          <span className="block text-xs tabular-nums text-muted-foreground sm:hidden">{formatBytes(file.size)}</span>
+                        </span>
+                        {file.isShared && <SharedBadge />}
+                      </button>
+                    </td>
+                    <td className="hidden text-muted-foreground md:table-cell">{formatModified(file.modifiedAt)}</td>
+                    <td className="hidden pr-4 text-right tabular-nums text-muted-foreground sm:table-cell">{formatBytes(file.size)}</td>
+                    <td className="hidden text-muted-foreground lg:table-cell">You</td>
+                    <td className="pr-1">
+                      <div className="flex items-center justify-end">
+                        <StarButton starred={file.isStarred} name={file.name} onClick={() => toggleStarFile.mutate({ id: file.id, starred: file.isStarred })} />
+                        <RowActions
+                          onShare={() => setShareTarget(target)}
+                          onRename={() => setRenameTarget(target)}
+                          onMove={() => setMoveTarget(target)}
+                          onDelete={() => void trashItems([target])}
+                          onDownload={() => downloadFile(file.id, file.name)}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
-      <AnimatePresence>
-        {selectedItems.length > 0 && (
-          <BulkActionBar
-            count={selectedItems.length}
-            allStarred={selectedItems.every((i) => i.starred)}
-            busy={bulkBusy}
-            onClear={clearSelection}
-            onStar={() => void starSelected()}
-            onMove={() => setBulkMoveOpen(true)}
-            onDelete={() => void trashItems(selectedItems)}
-          />
-        )}
-      </AnimatePresence>
+      {selectedItems.length > 0 && (
+        <BulkActionBar
+          count={selectedItems.length}
+          allStarred={selectedItems.every((i) => i.starred)}
+          busy={busy}
+          onClear={clearSelection}
+          onStar={() => void starSelected()}
+          onMove={() => setBulkMoveOpen(true)}
+          onDelete={() => void trashItems(selectedItems)}
+        />
+      )}
 
       {shareTarget && (
         <ShareDialog open onOpenChange={(open) => !open && setShareTarget(null)} resourceType={shareTarget.type} resourceId={shareTarget.id} resourceName={shareTarget.name} />
@@ -533,8 +486,15 @@ export function FileBrowser({ onOpenPreview }: FileBrowserProps) {
           itemName={`${selectedItems.length} items`}
           currentFolderId={currentFolderId}
           excludeFolderId={selectedItems.length === 1 && selectedItems[0].type === 'folders' ? selectedItems[0].id : undefined}
-          onMove={(target) => void moveSelected(target)}
-          isPending={bulkBusy}
+          onMove={(targetId) => {
+            void moveItems(selectedItems, targetId).then((moved) => {
+              if (moved > 0) {
+                setBulkMoveOpen(false);
+                clearSelection();
+              }
+            });
+          }}
+          isPending={busy}
         />
       )}
     </div>

@@ -8,6 +8,7 @@ import {
   type GoogleCredentialResponse,
 } from './googleIdentity';
 import { Loader2 } from 'lucide-react';
+import { useTheme } from '@/lib/theme';
 
 interface GoogleSignInButtonProps {
   onSignedIn: (auth: AuthResponse) => void;
@@ -20,6 +21,7 @@ const MAX_WIDTH = 400;
 export function GoogleSignInButton({ onSignedIn }: GoogleSignInButtonProps) {
   // The provider in main.tsx loads Google's script; we only read its state here.
   const { clientId, scriptLoadedSuccessfully } = useGoogleOAuth();
+  const { resolved } = useTheme();
   const buttonRef = useRef<HTMLDivElement>(null);
   const [isReady, setIsReady] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
@@ -66,11 +68,12 @@ export function GoogleSignInButton({ onSignedIn }: GoogleSignInButtonProps) {
       lastWidth = width;
       renderGoogleButton(el, {
         type: 'standard',
-        theme: 'filled_black',
+        theme: resolved === 'dark' ? 'filled_black' : 'outline',
         size: 'large',
         shape: 'rectangular',
         text: 'continue_with',
         logo_alignment: 'left',
+        locale: 'en',
         width,
       });
       setIsReady(true);
@@ -88,16 +91,16 @@ export function GoogleSignInButton({ onSignedIn }: GoogleSignInButtonProps) {
       observer.disconnect();
       clearTimeout(timer);
     };
-  }, [clientId, scriptLoadedSuccessfully]);
+  }, [clientId, scriptLoadedSuccessfully, resolved]);
 
   return (
     <div className="w-full">
       <div className="relative h-10">
-        {!isReady && <div className="absolute inset-0 animate-pulse rounded bg-white/5" aria-hidden="true" />}
+        {!isReady && <div className="absolute inset-0 animate-pulse rounded bg-foreground/10" aria-hidden="true" />}
         <div
           ref={buttonRef}
           className={`h-10 w-full overflow-hidden rounded ${
-            isReady ? 'shadow-[0_10px_28px_-12px_rgba(244,63,94,0.5)] ring-1 ring-white/15' : ''
+            isReady ? 'shadow-sm ring-1 ring-border' : ''
           } ${isSigningIn ? 'invisible' : ''}`}
         />
         {isSigningIn && (
