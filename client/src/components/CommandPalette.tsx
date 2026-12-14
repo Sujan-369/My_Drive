@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Clock, FolderOpen, Home, Search, Settings, Star, Trash2, Users } from 'lucide-react';
+import { Clock, FolderOpen, Gauge, Home, Search, Settings, Star, Trash2, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { FileTypeIcon } from '@/components/FileTypeIcon';
@@ -33,6 +33,7 @@ const navCommands: { view: View; label: string; icon: LucideIcon }[] = [
   { view: 'shared', label: 'Shared with me', icon: Users },
   { view: 'recent', label: 'Recent activity', icon: Clock },
   { view: 'starred', label: 'Starred', icon: Star },
+  { view: 'insights', label: 'Insights', icon: Gauge },
   { view: 'trash', label: 'Trash', icon: Trash2 },
 ];
 

@@ -1,4 +1,5 @@
 ﻿using Sanchay.Core.Entities;
+using Sanchay.Core.Models;
 
 namespace Sanchay.Core.Interfaces;
 
@@ -18,4 +19,5 @@ public interface IFileRepository
     Task<IReadOnlyList<DriveFile>> GetRecentAsync(int take, DateTime? after);
     Task<IReadOnlyList<DriveFile>> SearchAsync(string term);
     Task<long> GetTotalSizeIncludingTrashAsync();
+    Task<IReadOnlyList<FileStat>> GetStatsAsync();
 }

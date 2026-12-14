@@ -16,8 +16,11 @@ public sealed record FileResponse(
     DateTime ModifiedAt,
     DateTime? DeletedAt,
     bool IsStarred,
-    bool IsShared
+    bool IsShared,
+    string? ThumbnailUrl = null
 );
+
+public sealed record FileUrlResponse(string Url, string ContentType, DateTimeOffset ExpiresAt);
 
 public sealed record RenameFileRequest(string Name);
 
@@ -43,5 +46,6 @@ public sealed record FileDetailResponse(
     DateTime CreatedAt,
     DateTime ModifiedAt,
     bool IsStarred,
-    IReadOnlyList<FileVersionResponse> Versions
+    IReadOnlyList<FileVersionResponse> Versions,
+    bool IsOwner = true
 );

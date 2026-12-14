@@ -13,6 +13,7 @@ import { ClearRecentButton } from '../activity/ClearRecentButton';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/EmptyState';
 import { FileTypeIcon } from '@/components/FileTypeIcon';
+import { FileThumb } from '@/components/FileThumb';
 import { ListCard, ListRow } from '@/components/ListCard';
 import { PageHeader } from '@/components/PageHeader';
 import { GridSkeleton, ListSkeleton } from '@/components/skeletons';
@@ -98,7 +99,7 @@ export function HomeScreen({ auth, onOpenPreview }: HomeScreenProps) {
                 className="cv-tile overflow-hidden rounded-xl border border-border bg-card text-left transition-colors hover:border-primary/40"
               >
                 <div className="flex h-28 items-center justify-center bg-muted/60">
-                  <FileTypeIcon name={file.name} className="size-10" strokeWidth={1.5} />
+                  <FileThumb file={file} />
                 </div>
                 <div className="p-3">
                   <div className="truncate text-sm font-medium">{file.name}</div>

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Authorization;
@@ -6,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Sanchay.Core.Models;
 using Sanchay.Filters;
 using Sanchay.Auth;
@@ -24,6 +26,11 @@ namespace Sanchay
 {
     public class Program
     {
+        // Behind the Container Apps ingress the socket address is the proxy, so prefer the forwarded client address.
+        private static string ClientIp(HttpContext context) =>
+            context.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
+            ?? context.Connection.RemoteIpAddress?.ToString()
+            ?? "unknown";
         public static void Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
@@ -149,6 +156,44 @@ namespace Sanchay
 
             builder.Services.AddHostedService<TrashPurgeService>();
 
+            builder.Services.AddResponseCompression();
+            builder.Services.AddRateLimiter(options =>
+            {
+                options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+                options.OnRejected = async (context, cancellationToken) =>
+                {
+                    context.HttpContext.Response.ContentType = "application/json";
+                    await context.HttpContext.Response.WriteAsync(
+                        "{\"message\":\"Too many requests. Please wait a moment and try again.\"}",
+                        cancellationToken
+                    );
+                };
+                // A generous budget per signed-in user (or per address when anonymous)...
+                options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        context.User.FindFirst("sub")?.Value ?? ClientIp(context),
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 600,
+                            Window = TimeSpan.FromMinutes(1),
+                        }
+                    )
+                );
+                // ...and a tighter one for sign-in attempts.
+                options.AddPolicy(
+                    "auth",
+                    context =>
+                        RateLimitPartition.GetFixedWindowLimiter(
+                            ClientIp(context),
+                            _ => new FixedWindowRateLimiterOptions
+                            {
+                                PermitLimit = 30,
+                                Window = TimeSpan.FromMinutes(1),
+                            }
+                        )
+                );
+            });
+
             var app = builder.Build();
 
             // Apply pending EF migrations before serving traffic. Fail fast: if this
@@ -162,11 +207,13 @@ namespace Sanchay
                 db.Database.Migrate();
             }
 
+            app.UseResponseCompression();
             app.UseMiddleware<ExceptionHandlingMiddleware>();
 
             app.UseRouting();
 
             app.UseCors("AllowReactClient");
+            app.UseRateLimiter();
 
             // Configure the HTTP request pipeline.
             if (app.Environment.IsDevelopment())

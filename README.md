@@ -5,7 +5,7 @@
 **A multi-tenant document management system for teams, built end to end as a self-directed internship project.**
 
 [Live demo](https://victorious-desert-0312beb00.6.azurestaticapps.net) ·
-[Architecture](#architecture) ·
+[Architecture](docs/ARCHITECTURE.md) ·
 [Getting started](#getting-started) ·
 [Roadmap](#roadmap)
 
@@ -18,7 +18,6 @@
 
 </div>
 
-<!-- Add your own screenshots to docs/screenshots/ with these names. -->
 <p align="center">
   <img src="docs/screenshots/home.png" alt="Home screen" width="760" />
 </p>
@@ -27,44 +26,47 @@
 
 ## What is this?
 
-संचय (Sanchay) is a document management system for teams and small organizations. Sign in with Google, organize files in nested folders, preview PDFs, share with teammates, and stay within a per-organization storage quota.
+संचय (Sanchay, "to gather, to keep") is a document management system for teams and small organizations. Sign in with Google, organize files in nested folders, preview almost anything in the browser, share with teammates, and stay within a per-organization storage quota.
 
-It is also a **learning project**. It started as a self-directed internship project and grew into a deliberate exercise in building and operating a real service: multi-tenancy, authentication, clean layering, automated tests against a real database, containerized deployment, and a CI/CD pipeline that ships to Azure without storing any cloud credentials.
+It is also a **learning project**: a deliberate exercise in building and operating a real service, with multi-tenancy, authentication, clean layering, automated tests against a real database, containerized deployment, and a CI/CD pipeline that ships to Azure without storing any cloud credentials. It was built remotely and self-directed as part of an internship.
 
 > **Try it:** [victorious-desert-0312beb00.6.azurestaticapps.net](https://victorious-desert-0312beb00.6.azurestaticapps.net)
 > The API scales to zero when idle, so the first request after a quiet period can take a few seconds. The app wakes it up as soon as the page loads.
 
 ## Screenshots
 
-| Home | Files | PDF preview |
+| Home | Documents (grid) | Bulk actions |
 | --- | --- | --- |
-| ![Home](docs/screenshots/home.png) | ![Files](docs/screenshots/files.png) | ![PDF preview](docs/screenshots/pdf-preview.png) |
+| ![Home](docs/screenshots/home.png) | ![Documents](docs/screenshots/documents-grid.png) | ![Bulk actions](docs/screenshots/bulk-actions.png) |
 
-| Mobile | Sign in |
-| --- | --- |
-| ![Mobile](docs/screenshots/mobile.png) | ![Sign in](docs/screenshots/sign-in.png) |
+| Preview | Insights | Sign in |
+| --- | --- | --- |
+| ![Preview](docs/screenshots/preview.png) | ![Insights](docs/screenshots/insights.png) | ![Sign in](docs/screenshots/sign-in.png) |
 
 ## Features
 
 **Storage**
-- Nested folders, multi-file upload with drag and drop, and download
-- Rename, move, star, and a Trash with automatic deletion after 30 days
-- Case-insensitive search across files and folders, plus Recent files and an activity log
-- PDF preview with fit-to-width, pinch and Ctrl+scroll zoom, and correct fonts
+- Nested folders, multi-file upload with drag and drop, list and grid views, and download
+- Rename, move (including drag and drop onto folders, breadcrumbs and tiles), star, bulk select, and a Trash with undo and automatic deletion after 30 days
+- Case-insensitive search, a Ctrl+K command palette, Recent files and an activity log
+
+**Preview everything**
+- Images, video and audio stream straight from storage with seeking, PDFs render with zoom and fullscreen, text and code open inline, and Word, Excel and PowerPoint open through Office Online
+- Thumbnails for images, videos and PDFs; anything else gets a clear file card instead of a blank pane
 
 **Sharing and tenancy**
-- Every account starts as its own organization; data is isolated per organization
-- Share files or folders with Viewer or Editor permissions; only the owning organization can grant access
-- A "Shared with me" list
+- Every account is its own organization, and data is isolated per organization
+- Share files or folders as Viewer or Editor; a share on a folder covers everything inside it
+- "Shared with me" lists everything, opens files in the previewer and browses shared folders
 
-**Guardrails**
-- Per-organization storage quota (1 GiB by default; Trash counts until it is purged)
-- Upload policy: 100 MiB per file and a blocklist of executable types, enforced on both client and server with clear messages
-- Folder moves are validated against cycles and cross-organization destinations
+**Insights and guardrails**
+- A dashboard: storage by type, uploads over the week, largest files and trash usage
+- Per-organization storage quota (Trash counts until purged), a 100 MiB upload limit and an executable-type blocklist, enforced on both client and server
+- Rate limiting, response compression and a `/api/health` endpoint
 
 **Experience**
-- Responsive layout that works on phones, with touch-sized controls
-- One consistent error format from the API, translated into human-readable messages in the UI
+- Light, dark and system themes without a flash on load, a Nepali-inspired palette, skeleton screens, toasts with undo, and browser Back/Forward support
+- Responsive layout with a mobile bottom bar and touch-sized controls
 
 ## Architecture
 
@@ -72,50 +74,47 @@ It is also a **learning project**. It started as a self-directed internship proj
 flowchart LR
     user([User]) --> spa
     subgraph Azure
-        spa["React SPA<br/>Azure Static Web Apps"]
-        api["ASP.NET Core API<br/>Azure Container Apps"]
+        spa["React SPA<br/>Static Web Apps"]
+        api["ASP.NET Core API<br/>Container Apps"]
         db[("PostgreSQL<br/>Flexible Server")]
-        blob[("Blob Storage<br/>file contents")]
+        blob[("Blob Storage<br/>files and thumbnails")]
         kv["Key Vault<br/>secrets"]
-        acr["Container Registry"]
     end
+    ghcr["GitHub Container Registry"]
     google["Google Identity"]
     spa -- "HTTPS + JWT" --> api
     spa -. "sign-in" .-> google
     api -- "verify ID token" --> google
     api --> db
-    api --> blob
+    api -- "sign read URLs" --> blob
+    spa -- "stream and download via short-lived URLs" --> blob
     api -. "managed identity" .-> kv
-    acr -. "image" .-> api
+    ghcr -. "image" .-> api
 ```
 
-### Authentication and tenancy
+### How files are served
 
 ```mermaid
 sequenceDiagram
     participant B as Browser
-    participant G as Google
     participant A as API
-    participant D as PostgreSQL
-    B->>G: Sign in (Google Identity Services)
-    G-->>B: ID token
-    B->>A: POST /api/auth/google (ID token)
-    A->>G: Validate signature and audience
-    A->>D: Find or create user and organization
-    A-->>B: App JWT (sub, org_id)
-    B->>A: Requests with Bearer JWT
-    A->>D: Queries scoped by org_id (global query filters)
+    participant S as Blob Storage
+    B->>A: GET /api/files/{id}/url (JWT)
+    A->>A: Owner, or shared with me (directly or via a parent folder)?
+    A-->>B: Short-lived, read-only signed URL
+    B->>S: GET blob (range requests for video seeking)
 ```
 
-### Code layout
+The API never proxies file bytes for previews or downloads, so a small container can serve large videos. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the data model, sharing rules, thumbnails and design decisions.
 
-The backend follows a layered design so the business rules can be tested without a web server or a database.
+### Code layout
 
 | Layer | Responsibility |
 | --- | --- |
 | `Sanchay.Core` | Entities and business rules (`FolderService`, `ShareService`, `UploadPolicy`, quota). No infrastructure dependencies |
 | `Sanchay.Infrastructure` | EF Core and migrations, repositories, Blob storage, Google token validation, JWT, background jobs |
 | `Sanchay` | HTTP surface: controllers, contracts, filters, middleware |
+| `client` | React SPA organized by feature, with a shared design system |
 
 ## Tech stack
 
@@ -125,77 +124,59 @@ The backend follows a layered design so the business rules can be tested without
 | Database | PostgreSQL |
 | File storage | Azure Blob Storage |
 | Auth | Google Identity Services (OIDC) exchanged for a short-lived JWT |
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, TanStack Query, shadcn/ui (Base UI), Motion |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, TanStack Query, shadcn/ui (Base UI), Sonner |
 | PDF | PDF.js |
 | Tests | xUnit, Testcontainers (PostgreSQL), `WebApplicationFactory` |
-| CI/CD | GitHub Actions with OIDC federation to Azure |
-| Hosting | Azure Container Apps, Static Web Apps, Container Registry, Key Vault |
+| CI/CD | GitHub Actions with OIDC federation to Azure, GitHub Container Registry |
+| Hosting | Azure Container Apps, Static Web Apps, Key Vault |
 
 ## Engineering highlights
 
-- **Tenant isolation by default.** The organization comes from a JWT claim and every query is scoped through EF Core global query filters, so forgetting a `WHERE` clause cannot leak data.
-- **Business rules live in Core.** `FolderService`, `ShareService`, and `UploadPolicy` are plain classes covered by fast unit tests with in-memory fakes.
-- **Integration tests on real infrastructure.** Tests boot the actual API against a throwaway PostgreSQL container, run the real migrations, and use real JWTs. Only blob storage is faked.
-- **Credential-free deployments.** GitHub Actions authenticates to Azure with OIDC federation, and the API reads secrets from Key Vault through a managed identity. No cloud secrets are stored in the repo or in CI.
-- **Safe schema changes.** Migrations apply on startup under EF Core's database-level lock, so a second replica starting at the same time is safe.
-- **Defensive uploads.** Size and type checks run before the request is parsed, the filename is validated before anything is written to blob storage, and a failed database write cleans up the blob.
-- **Soft delete with retention.** Deleted items go to Trash and a background service purges them after 30 days.
-- **A careful PDF viewer.** Device-pixel-ratio rendering, a canvas size cap for iOS Safari, off-screen rendering so zooming never flashes blank, and bundled font and CMap data.
+- **Tenant isolation by default.** The organization comes from a JWT claim and every query is scoped through EF Core global query filters, so a forgotten `WHERE` cannot leak data.
+- **Inherited sharing, checked server-side.** Access walks up the folder tree to find a live share, and the API test suite covers the cross-tenant cases.
+- **Files never pass through the API.** Signed, read-only, hour-scoped URLs let the browser stream video, show images and download files directly from storage.
+- **Thumbnails without server CPU.** The browser builds them on upload (and backfills older files on demand), so the API container stays small.
+- **Integration tests on real infrastructure.** Tests boot the real API against a throwaway PostgreSQL container, run the real migrations and use real JWTs. Only blob storage is faked.
+- **Credential-free deployments.** GitHub Actions authenticates to Azure with OIDC, and the API reads secrets from Key Vault through a managed identity.
+- **Fast by design.** Lazy-loaded heavy screens, hover prefetching, cached queries, no animated backgrounds, and `content-visibility` on long lists.
+- **Safe schema changes.** Migrations apply on startup under EF Core's database-level lock.
 
 ## Getting started
 
 ### Prerequisites
-
-- [.NET 10 SDK](https://dotnet.microsoft.com/download)
-- [Node.js 24](https://nodejs.org/) (22.13 or newer works)
-- [Docker](https://www.docker.com/) for PostgreSQL, Azurite, and the integration tests
-- A Google OAuth client ID ([create one](https://console.cloud.google.com/apis/credentials)) with `http://localhost:5173` as an authorized JavaScript origin
+- [.NET 10 SDK](https://dotnet.microsoft.com/download), [Node.js 24](https://nodejs.org/) and [Docker](https://www.docker.com/)
+- A Google OAuth client ID with `http://localhost:5173` as an authorized JavaScript origin
 
 ### 1. Start PostgreSQL and the Blob emulator
-
 ```bash
-docker run --name mydrive-db -e POSTGRES_PASSWORD=postgres -p 5432:5432 -d postgres:17-alpine
-docker run --name mydrive-blobs -p 10000:10000 -d mcr.microsoft.com/azure-storage/azurite azurite-blob --blobHost 0.0.0.0
+docker compose up -d
 ```
 
 ### 2. Run the API
-
 ```bash
 cd Sanchay
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=mydrive;Username=postgres;Password=postgres"
 dotnet user-secrets set "Jwt:Key" "<at least 32 random characters>"
 dotnet user-secrets set "Jwt:Issuer" "my-drive-api"
 dotnet user-secrets set "Jwt:Audience" "my-drive-client"
 dotnet user-secrets set "Google:ClientId" "<your Google OAuth client id>"
-dotnet user-secrets set "Azure:BlobStorageConnectionString" "UseDevelopmentStorage=true"
 dotnet run
 ```
-
-The API listens on <http://localhost:5271> and applies database migrations on startup. In Development, the API reference is served at `/scalar`.
+Database and storage settings for development live in `appsettings.Development.json`. The API listens on <http://localhost:5271>, applies migrations on startup and serves its reference at `/scalar` in Development.
 
 ### 3. Run the web app
-
 ```bash
 cd client
 npm install
 ```
-
-Create `client/.env`:
-
-```bash
-VITE_API_BASE_URL=http://localhost:5271
-VITE_GOOGLE_CLIENT_ID=<your Google OAuth client id>
-```
-
+Create `client/.env` with `VITE_API_BASE_URL=http://localhost:5271` and `VITE_GOOGLE_CLIENT_ID=<your client id>`, then:
 ```bash
 npm run dev
 ```
-
 Open <http://localhost:5173>.
 
 ## Configuration
 
-All settings can be overridden with environment variables (use `__` for nesting, for example `Upload__MaxFileBytes`).
+Settings can be overridden with environment variables (use `__` for nesting, for example `Upload__MaxFileBytes`).
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
@@ -209,12 +190,8 @@ All settings can be overridden with environment variables (use `__` for nesting,
 ## Testing
 
 ```bash
-dotnet test                              # unit tests + integration tests (Docker required)
-dotnet test --filter "Category!=Integration"   # skip tests that need Docker, if tagged
-
-cd client
-npm run lint
-npm run build
+dotnet test                    # unit tests + integration tests (Docker required)
+cd client && npm run lint && npm run build
 ```
 
 ## API overview
@@ -222,65 +199,41 @@ npm run build
 | Area | Endpoints |
 | --- | --- |
 | Auth | `POST /api/auth/google`, `GET /api/auth/me`, `POST /api/auth/me/clear-recent` |
-| Folders | `GET/POST /api/folders`, `PUT /{id}/rename`, `PUT /{id}/move`, `DELETE /{id}`, `PUT /{id}/restore`, `DELETE /{id}/permanent`, `PUT /{id}/star`, `POST /{id}/share` |
-| Files | `GET/POST /api/files`, `GET /{id}/download`, `GET /{id}/detail`, `GET /{id}/shares`, plus rename, move, delete, restore, star, share |
+| Folders | `GET/POST /api/folders`, rename, move, delete, restore, permanent delete, star, share |
+| Files | `GET/POST /api/files`, `GET /{id}/url` (signed read URL), `PUT /{id}/thumbnail`, `GET /{id}/detail`, `GET /{id}/shares`, plus rename, move, delete, restore, star, share |
 | Search | `GET /api/search?q=` |
 | Sharing | `GET /api/shares/shared-with-me` |
 | Activity | `GET /api/activity/recent` |
-| Organization | `GET /api/organizations/storage-usage`, `GET /api/organizations/upload-policy` |
+| Organization | `GET /api/organizations/storage-usage`, `/upload-policy`, `/insights` |
+| Health | `GET /api/health`, `GET /api/ping` |
 
 Every error response uses the same shape: `{ "message": "..." }`.
 
 ## Deployment
 
-```mermaid
-flowchart LR
-    push["Push or PR"] --> be["Backend: format, build, test"]
-    push --> fe["Frontend: lint, build"]
-    be --> img["Docker build check"]
-    img --> deploy
-    fe --> deploy
-    subgraph deploy ["Deploy on main"]
-        api["Build image in ACR, update Container App"]
-        web["Build SPA, publish to Static Web Apps"]
-    end
-```
-
-The pipeline is defined in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). It needs these repository settings:
-
-| Type | Name | Purpose |
-| --- | --- | --- |
-| Secret | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | OIDC login to Azure (no client secret) |
-| Secret | `AZURE_STATIC_WEB_APPS_API_TOKEN` | Publish the SPA |
-| Variable | `VITE_API_BASE_URL`, `VITE_GOOGLE_CLIENT_ID` | Build-time frontend configuration |
-| Variable | `FRONTEND_ORIGIN` | Allowed CORS origin for the API |
+On every push to `main`, GitHub Actions builds, tests and deploys: the API image is pushed to GitHub Container Registry and rolled out to Azure Container Apps, and the SPA is published to Static Web Apps. Azure login uses OIDC federation, so no cloud credentials are stored. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 ## Security
 
 - Google ID tokens are validated server-side for signature and audience, then exchanged for a short-lived JWT.
-- Tenant isolation is enforced centrally by query filters, and cross-organization access requires an explicit share.
+- Tenant isolation is enforced centrally by query filters; cross-organization access requires an explicit share, and the list of who a file is shared with is visible to the owner only.
+- File URLs are signed, read-only and expire within two hours.
+- Sign-in attempts are rate limited, and every request has a per-user budget.
 - Secrets come from Key Vault through a managed identity; nothing sensitive is committed.
-- The web app sets security headers (`Cross-Origin-Opener-Policy`, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`).
 
-Found a vulnerability? Please open a private report through the repository's **Security** tab instead of a public issue.
+Found a vulnerability? Please open a private report through the repository's **Security** tab.
 
 ## Roadmap
 
-This is a learning project, so the roadmap doubles as a list of known limitations.
-
-- [ ] Browse shared folders, revoke shares, and change permissions
-- [ ] Share expiry in the UI (the data model already supports it)
-- [ ] Content-hash deduplication (hashes are already stored)
-- [ ] Upload new file versions (history is already modeled)
-- [ ] Stream uploads instead of buffering them in memory
-- [ ] Rate limiting and structured logging
-- [ ] Malware scanning for uploads
-- [ ] Privacy policy and terms pages
-- [ ] Frontend bundle splitting and a full accessibility pass
-
-## Contributing
-
-Issues and suggestions are welcome. For anything larger than a small fix, please open an issue first so we can agree on the approach. Before opening a pull request, run `dotnet format`, `dotnet test`, and `npm run lint && npm run build` in `client/`.
+- [x] Preview for images, video, audio, PDF, text and Office files, with thumbnails
+- [x] Browse shared folders; Insights dashboard; empty Trash; browser Back/Forward
+- [x] Rate limiting, compression and a health endpoint
+- [ ] Members, invites and Admin/Member roles (enables owner names and an activity actor)
+- [ ] Document status workflow (Draft, In Review, Approved)
+- [ ] Upload new versions and restore old ones (history is already modeled)
+- [ ] Revoke shares, change permissions and share expiry in the UI
+- [ ] Deep links to folders; folder download as a zip
+- [ ] Structured logging, streaming uploads and malware scanning
 
 ## License
 

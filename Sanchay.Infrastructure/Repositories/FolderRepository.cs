@@ -17,28 +17,42 @@ public sealed class FolderRepository(
         if (ownFolder is not null)
             return ownFolder;
 
-        // Not in your own org — check whether it's been explicitly shared with you.
+        // Not in your own org: allowed only if it, or a folder above it, was shared with you.
         var candidate = await dbContext
             .Folders.IgnoreQueryFilters()
             .FirstOrDefaultAsync(f => f.Id == id && !f.IsDeleted);
         if (candidate is null)
             return null;
 
-        var hasAccess = await dbContext.Shares.AnyAsync(s =>
-            s.ResourceType == ShareResourceType.Folder
-            && s.ResourceId == id
-            && s.SharedWithUserId == currentUserProvider.UserId
-            && (s.ExpiresAt == null || s.ExpiresAt > DateTime.UtcNow)
-        );
-
+        var hasAccess = await FolderAccess.HasSharedAccessAsync(dbContext, currentUserProvider.UserId, id);
         return hasAccess ? candidate : null;
     }
 
-    public async Task<IReadOnlyList<Folder>> GetByParentIdAsync(Guid? parentFolderId) =>
-        await dbContext
+    public async Task<IReadOnlyList<Folder>> GetByParentIdAsync(Guid? parentFolderId)
+    {
+        if (parentFolderId is { } parentId)
+        {
+            var parent = await GetByIdAsync(parentId);
+            if (parent is not null && parent.OrganizationId != currentOrganizationProvider.OrganizationId)
+            {
+                // A folder shared in from another organization: list what is inside it.
+                return await dbContext
+                    .Folders.IgnoreQueryFilters()
+                    .Where(f =>
+                        f.ParentFolderId == parentId
+                        && f.OrganizationId == parent.OrganizationId
+                        && !f.IsDeleted
+                    )
+                    .OrderBy(f => f.Name)
+                    .ToListAsync();
+            }
+        }
+
+        return await dbContext
             .Folders.Where(f => f.ParentFolderId == parentFolderId)
             .OrderBy(f => f.Name)
             .ToListAsync();
+    }
 
     public async Task AddAsync(Folder folder)
     {
@@ -117,6 +131,7 @@ public sealed class FolderRepository(
         }
         return false;
     }
+
     public void DeleteRange(IEnumerable<Folder> folders) => dbContext.Folders.RemoveRange(folders);
 
     public async Task<IReadOnlyList<Folder>> GetStarredAsync() =>

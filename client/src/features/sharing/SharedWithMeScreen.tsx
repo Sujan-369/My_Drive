@@ -9,7 +9,12 @@ import { ListSkeleton } from '@/components/skeletons';
 import { downloadFile } from '@/lib/downloadFile';
 import { cn } from '@/lib/utils';
 
-export function SharedWithMeScreen({ onOpenPreview }: { onOpenPreview: (fileId: string) => void }) {
+interface SharedWithMeScreenProps {
+  onOpenPreview: (fileId: string) => void;
+  onOpenFolder: (id: string, name: string) => void;
+}
+
+export function SharedWithMeScreen({ onOpenPreview, onOpenFolder }: SharedWithMeScreenProps) {
   const { data: shares, isLoading } = useSharedWithMe();
 
   return (
@@ -27,8 +32,10 @@ export function SharedWithMeScreen({ onOpenPreview }: { onOpenPreview: (fileId: 
             <ListRow
               key={share.shareId}
               icon={share.resourceType === 'Folder' ? <Folder className="size-5 text-primary/80" /> : <FileTypeIcon name={share.resourceName} className="size-5" />}
-              name={share.resourceName}
-              onOpen={share.resourceType === 'File' ? () => onOpenPreview(share.resourceId) : undefined}
+              name={<span title={share.resourceName}>{share.resourceName}</span>}
+              onOpen={() =>
+                share.resourceType === 'Folder' ? onOpenFolder(share.resourceId, share.resourceName) : onOpenPreview(share.resourceId)
+              }
               trailing={
                 <>
                   <span className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex">
@@ -41,7 +48,7 @@ export function SharedWithMeScreen({ onOpenPreview }: { onOpenPreview: (fileId: 
                   </span>
                   <span className={cn('rounded-full px-2 py-0.5 text-xs', share.permission === 'Editor' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>{share.permission}</span>
                   {share.resourceType === 'File' && (
-                    <Button variant="ghost" size="icon" onClick={() => downloadFile(share.resourceId, share.resourceName)} title="Download" aria-label="Download">
+                    <Button variant="ghost" size="icon" onClick={() => void downloadFile(share.resourceId, share.resourceName)} title="Download" aria-label="Download">
                       <Download className="size-4" />
                     </Button>
                   )}
