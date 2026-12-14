@@ -8,8 +8,8 @@
 
 @theme inline {
     --font-heading: var(--font-sans);
-    --font-sans: 'Inter Variable', sans-serif;
-    --font-nepali: 'Noto Sans Devanagari Variable', 'Nirmala UI', sans-serif;
+    --font-sans: 'Inter Variable', 'Noto Sans Devanagari Variable', ui-sans-serif, system-ui, sans-serif;
+    --font-nepali: 'Noto Sans Devanagari Variable', 'Nirmala UI', ui-sans-serif, sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -41,6 +41,8 @@
     --color-card: var(--card);
     --color-foreground: var(--foreground);
     --color-background: var(--background);
+    --color-brand-indigo: var(--brand-indigo);
+    --color-brand-gold: var(--brand-gold);
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
     --radius-lg: var(--radius);
@@ -50,152 +52,125 @@
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Light: lokta paper, ink, crimson, flag indigo, marigold. */
 :root {
-    --background: #09090B;
-    --foreground: #F4F4F5;
-    --card: #0F0F12;
-    --card-foreground: #F4F4F5;
-    --popover: #0F0F12;
-    --popover-foreground: #F4F4F5;
-    --primary: #F43F5E;
+    --background: #FBF8F3;
+    --foreground: #1B1A17;
+    --card: #FFFFFF;
+    --card-foreground: #1B1A17;
+    --popover: #FFFFFF;
+    --popover-foreground: #1B1A17;
+    --primary: #C2193B;
     --primary-foreground: #FFFFFF;
-    --secondary: #18181B;
-    --secondary-foreground: #F4F4F5;
-    --muted: #18181B;
-    --muted-foreground: #A1A1AA;
-    --accent: #18181B;
-    --accent-foreground: #F4F4F5;
-    --destructive: #F97316;
-    --border: rgba(255,255,255,0.08);
-    --input: rgba(255,255,255,0.1);
-    --ring: #F43F5E;
-    --chart-1: #F43F5E;
-    --chart-2: #F97316;
-    --chart-3: #A1A1AA;
-    --chart-4: #71717A;
-    --chart-5: rgba(255,255,255,0.08);
+    --secondary: #F1ECE2;
+    --secondary-foreground: #1B1A17;
+    --muted: #F1ECE2;
+    --muted-foreground: #6B665C;
+    --accent: #F4EEE3;
+    --accent-foreground: #1B1A17;
+    --destructive: #B42318;
+    --border: #E8E1D5;
+    --input: #DDD5C6;
+    --ring: #C2193B;
+    --chart-1: #C2193B;
+    --chart-2: #1F3A93;
+    --chart-3: #E9A100;
+    --chart-4: #6B665C;
+    --chart-5: #E8E1D5;
     --radius: 0.625rem;
-    --sidebar: #0C0C0E;
-    --sidebar-foreground: #F4F4F5;
-    --sidebar-primary: #F43F5E;
+    --sidebar: #F6F1E8;
+    --sidebar-foreground: #1B1A17;
+    --sidebar-primary: #C2193B;
     --sidebar-primary-foreground: #FFFFFF;
-    --sidebar-accent: #18181B;
-    --sidebar-accent-foreground: #F4F4F5;
-    --sidebar-border: rgba(255,255,255,0.08);
-    --sidebar-ring: #F43F5E;
+    --sidebar-accent: #EFE7D8;
+    --sidebar-accent-foreground: #1B1A17;
+    --sidebar-border: #E8E1D5;
+    --sidebar-ring: #C2193B;
+    --brand-indigo: #1F3A93;
+    --brand-gold: #E9A100;
+    --scrollbar: rgb(27 26 23 / 0.18);
+    --scrollbar-hover: rgb(27 26 23 / 0.3);
+    /* Static paper grain (no animation, no blend modes, so it costs nothing while scrolling). */
+    --grain: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .45 0 0 0 0 .38 0 0 0 0 .27 0 0 0 .06 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
 }
 
+/* Dark: ink and slate with lifted crimson/indigo/marigold. */
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --background: #0E1016;
+    --foreground: #ECE9E2;
+    --card: #151822;
+    --card-foreground: #ECE9E2;
+    --popover: #1A1E2B;
+    --popover-foreground: #ECE9E2;
+    --primary: #E5476A;
+    --primary-foreground: #1A0A10;
+    --secondary: #1B1F2C;
+    --secondary-foreground: #ECE9E2;
+    --muted: #1B1F2C;
+    --muted-foreground: #9AA0B2;
+    --accent: #1D2230;
+    --accent-foreground: #ECE9E2;
+    --destructive: #F05B4F;
+    --border: #262B3A;
+    --input: #2B3142;
+    --ring: #E5476A;
+    --chart-1: #E5476A;
+    --chart-2: #7C93E0;
+    --chart-3: #F2B83A;
+    --chart-4: #9AA0B2;
+    --chart-5: #262B3A;
+    --sidebar: #0B0D13;
+    --sidebar-foreground: #ECE9E2;
+    --sidebar-primary: #E5476A;
+    --sidebar-primary-foreground: #1A0A10;
+    --sidebar-accent: #171B27;
+    --sidebar-accent-foreground: #ECE9E2;
+    --sidebar-border: #1E2330;
+    --sidebar-ring: #E5476A;
+    --brand-indigo: #7C93E0;
+    --brand-gold: #F2B83A;
+    --scrollbar: rgb(236 233 226 / 0.16);
+    --scrollbar-hover: rgb(236 233 226 / 0.28);
+    --grain: none;
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    }
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar) transparent;
+  }
+  html {
+    @apply font-sans antialiased;
+  }
   body {
     @apply bg-background text-foreground;
-    }
-  html {
-    @apply font-sans;
-    }
-  * {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
-    }
-  *::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-    }
-  *::-webkit-scrollbar-track {
-    background: transparent;
-    }
+    background-image: var(--grain);
+  }
+  *::-webkit-scrollbar { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-track { background: transparent; }
   *::-webkit-scrollbar-thumb {
-    background-color: rgba(255, 255, 255, 0.15);
+    background-color: var(--scrollbar);
     border-radius: 9999px;
     border: 2px solid transparent;
     background-clip: padding-box;
-    }
-  *::-webkit-scrollbar-thumb:hover {
-    background-color: rgba(255, 255, 255, 0.25);
-    }
+  }
+  *::-webkit-scrollbar-thumb:hover { background-color: var(--scrollbar-hover); }
 }
 
-/* Ambient background: a quiet red glow from the top-right, a fainter one bottom-left. */
-.ambient-glow {
-  position: fixed;
-  inset: 0;
-  z-index: -10;
-  overflow: hidden;
-  pointer-events: none;
+/* A quiet tricolour hairline: crimson, indigo, marigold. */
+.accent-rule {
+  height: 2px;
+  background: linear-gradient(90deg, var(--primary) 0 50%, var(--brand-indigo) 50% 82%, var(--brand-gold) 82% 100%);
 }
 
-.ambient-glow::before,
-.ambient-glow::after {
-  content: '';
-  position: absolute;
-  border-radius: 9999px;
-  will-change: transform, translate;
-}
-
-.ambient-glow::before {
-  top: -25vmax;
-  right: -20vmax;
-  width: 70vmax;
-  height: 70vmax;
-  background: radial-gradient(closest-side, color-mix(in oklab, var(--primary) 24%, transparent), transparent);
-  translate: 0 calc(var(--scroll-y, 0) * -0.05px);
-  animation: ambient-drift 24s ease-in-out infinite alternate;
-}
-
-.ambient-glow::after {
-  bottom: -30vmax;
-  left: -25vmax;
-  width: 60vmax;
-  height: 60vmax;
-  background: radial-gradient(closest-side, color-mix(in oklab, var(--primary) 11%, transparent), transparent);
-  translate: 0 calc(var(--scroll-y, 0) * 0.03px);
-  animation: ambient-drift 30s ease-in-out infinite alternate-reverse;
-}
-
-@keyframes ambient-drift {
-  from { transform: translate3d(0, 0, 0) scale(1); }
-  to { transform: translate3d(-3%, 4%, 0) scale(1.1); }
-}
+/* Off-screen rows and tiles skip layout and paint until they scroll near the viewport. */
+.cv-row { content-visibility: auto; contain-intrinsic-size: auto 56px; }
+.cv-tile { content-visibility: auto; contain-intrinsic-size: auto 190px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ambient-glow::before,
-  .ambient-glow::after {
-    animation: none;
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

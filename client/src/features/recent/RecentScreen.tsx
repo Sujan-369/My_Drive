@@ -1,20 +1,12 @@
+import { Folder } from 'lucide-react';
 import { useRecentActivity } from '../activity/useActivity';
 import type { ActivityLogResponse } from '../activity/activityApi';
-import { Folder } from 'lucide-react';
-import { FileTypeIcon } from '@/components/FileTypeIcon';
 import { ClearRecentButton } from '../activity/ClearRecentButton';
-
-const actionLabels: Record<string, string> = {
-  Created: 'Created',
-  Uploaded: 'Uploaded',
-  Renamed: 'Renamed',
-  Moved: 'Moved',
-  Deleted: 'Deleted',
-  Restored: 'Restored',
-  Starred: 'Starred',
-  Unstarred: 'Unstarred',
-  Shared: 'Shared',
-};
+import { EmptyState } from '@/components/EmptyState';
+import { FileTypeIcon } from '@/components/FileTypeIcon';
+import { ListCard, ListRow } from '@/components/ListCard';
+import { PageHeader } from '@/components/PageHeader';
+import { ActivitySkeleton } from '@/components/skeletons';
 
 function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -36,71 +28,57 @@ function groupByDay(entries: ActivityLogResponse[]) {
   const groups: { label: string; entries: ActivityLogResponse[] }[] = [
     { label: 'Today', entries: [] },
     { label: 'Yesterday', entries: [] },
-    { label: 'This Week', entries: [] },
+    { label: 'This week', entries: [] },
     { label: 'Older', entries: [] },
   ];
-
   for (const entry of entries) {
-    const entryDay = startOfDay(new Date(entry.createdAt));
-    if (entryDay.getTime() === today.getTime()) {
-      groups[0].entries.push(entry);
-    } else if (entryDay.getTime() === yesterday.getTime()) {
-      groups[1].entries.push(entry);
-    } else if (entryDay >= weekAgo) {
-      groups[2].entries.push(entry);
-    } else {
-      groups[3].entries.push(entry);
-    }
+    const day = startOfDay(new Date(entry.createdAt));
+    if (day.getTime() === today.getTime()) groups[0].entries.push(entry);
+    else if (day.getTime() === yesterday.getTime()) groups[1].entries.push(entry);
+    else if (day >= weekAgo) groups[2].entries.push(entry);
+    else groups[3].entries.push(entry);
   }
-
   return groups.filter((g) => g.entries.length > 0);
 }
 
-interface RecentScreenProps {
-  onOpenPreview: (fileId: string) => void;
-}
-
-export function RecentScreen({ onOpenPreview }: RecentScreenProps) {
+export function RecentScreen({ onOpenPreview }: { onOpenPreview: (fileId: string) => void }) {
   const { data: activity, isLoading } = useRecentActivity(50);
   const groups = activity ? groupByDay(activity) : [];
 
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Recent Activity</h1>
-        <ClearRecentButton />
-      </div>
-      {isLoading && <p className="text-sm text-muted-foreground">Loading...</p>}
-      {!isLoading && groups.length === 0 && (
-        <p className="rounded-lg border px-4 py-8 text-center text-sm text-muted-foreground">No recent activity.</p>
-      )}
-      {groups.map((group) => (
-        <div key={group.label} className="mb-6">
-          <h2 className="mb-2 text-sm font-semibold text-foreground">{group.label}</h2>
-          <div className="rounded-lg border divide-y">
-            {group.entries.map((entry) => (
-              <div key={entry.id} className="flex items-center gap-3 px-4 py-3">
-                {entry.resourceType === 'Folder' ? (
-                  <Folder className="size-4 shrink-0 text-muted-foreground" />
-                ) : (
-                  <FileTypeIcon name={entry.resourceName} className="size-4 shrink-0" />
-                )}
-                {entry.resourceType === 'File' ? (
-                  <button onClick={() => onOpenPreview(entry.resourceId)} className="min-w-0 flex-1 truncate text-left text-sm">
-                    {entry.resourceName}
-                  </button>
-                ) : (
-                  <span className="min-w-0 flex-1 truncate text-sm">{entry.resourceName}</span>
-                )}
-                <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                  {actionLabels[entry.action] ?? entry.action}
-                </span>
-                <span className="shrink-0 text-xs text-muted-foreground">{formatTime(entry.createdAt)}</span>
-              </div>
-            ))}
-          </div>
+      <PageHeader title="Recent activity" description="Everything that changed in your workspace." actions={<ClearRecentButton />} />
+      {isLoading ? (
+        <ActivitySkeleton />
+      ) : groups.length === 0 ? (
+        <div className="py-4">
+          <EmptyState variant="activity" title="No recent activity" description="Uploads, renames and shares will show up here." />
         </div>
-      ))}
+      ) : (
+        <div className="space-y-6">
+          {groups.map((group) => (
+            <section key={group.label}>
+              <h2 className="mb-2 text-sm font-semibold">{group.label}</h2>
+              <ListCard>
+                {group.entries.map((entry) => (
+                  <ListRow
+                    key={entry.id}
+                    icon={entry.resourceType === 'Folder' ? <Folder className="size-4 text-primary/80" /> : <FileTypeIcon name={entry.resourceName} className="size-4" />}
+                    name={entry.resourceName}
+                    onOpen={entry.resourceType === 'File' ? () => onOpenPreview(entry.resourceId) : undefined}
+                    trailing={
+                      <>
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{entry.action}</span>
+                        <span className="w-16 text-right text-xs tabular-nums text-muted-foreground">{formatTime(entry.createdAt)}</span>
+                      </>
+                    }
+                  />
+                ))}
+              </ListCard>
+            </section>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

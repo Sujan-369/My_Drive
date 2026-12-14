@@ -58,7 +58,7 @@ export function SettingsScreen({ auth, onBack, onSignOut }: SettingsScreenProps)
 
         <div className="rounded-xl border p-6">
           <h3 className="mb-1 text-sm font-semibold text-foreground">Sign out</h3>
-          <p className="mb-3 text-sm text-muted-foreground">Sign out of Sanchay on this device.</p>
+          <p className="mb-3 text-sm text-muted-foreground">Sign out of संचय on this device.</p>
           <Button variant="outline" onClick={onSignOut}>
             <LogOut className="size-4" />
             Sign out

@@ -36,14 +36,14 @@ export function MoveDialog({ open, onOpenChange, itemName, currentFolderId, excl
           {breadcrumbs.map((crumb, index) => (
             <span key={crumb.id ?? 'root'} className="flex items-center gap-1">
               {index > 0 && <ChevronRight className="size-3.5" />}
-              <button onClick={() => navigateToBreadcrumb(index)} className="rounded px-1.5 py-0.5 hover:bg-white/5 hover:text-foreground">{crumb.name}</button>
+              <button onClick={() => navigateToBreadcrumb(index)} className="rounded px-1.5 py-0.5 hover:bg-foreground/5 hover:text-foreground">{crumb.name}</button>
             </span>
           ))}
         </nav>
         <div className="max-h-64 overflow-y-auto rounded-lg border border-border">
           {visibleFolders.length === 0 && <p className="px-4 py-6 text-center text-sm text-muted-foreground">No subfolders here.</p>}
           {visibleFolders.map((folder) => (
-            <button key={folder.id} onClick={() => navigateInto(folder.id, folder.name)} className="flex w-full items-center gap-3 border-b border-border px-4 py-2.5 text-left text-sm last:border-b-0 hover:bg-white/3">
+            <button key={folder.id} onClick={() => navigateInto(folder.id, folder.name)} className="flex w-full items-center gap-3 border-b border-border px-4 py-2.5 text-left text-sm last:border-b-0 hover:bg-foreground/5">
               <Folder className="size-4 shrink-0 text-muted-foreground" />
               <span className="truncate">{folder.name}</span>
             </button>

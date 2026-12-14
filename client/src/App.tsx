@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { setUnauthorizedHandler } from './lib/apiClient';
-import { AnimatePresence, motion } from 'motion/react';
 import { SignInScreen } from './features/auth/SignInScreen';
 import { AppShell } from './components/AppShell';
-import { Sidebar, type View } from './components/Sidebar';
+import { CommandPalette } from './components/CommandPalette';
+import { MobileNav } from './components/MobileNav';
+import { PageSkeleton, PreviewSkeleton } from './components/skeletons';
+import { Sidebar } from './components/Sidebar';
+import type { View } from './lib/navigation';
 import type { AuthResponse } from './features/auth/authApi';
 import { authApi } from './features/auth/authApi';
 import { FileBrowser } from './features/files/FileBrowser';
@@ -14,10 +17,9 @@ import { HomeScreen } from './features/home/HomeScreen';
 import { RecentScreen } from './features/recent/RecentScreen';
 import { SearchScreen } from './features/search/SearchScreen';
 import { SharedWithMeScreen } from './features/sharing/SharedWithMeScreen';
-import { PreviewScreen } from './features/preview/PreviewScreen';
-import { SettingsScreen } from './features/settings/SettingsScreen';
-import { AmbientBackground, useAmbientScroll } from './components/AmbientBackground';
-import { CommandPalette } from './components/CommandPalette';
+
+const PreviewScreen = lazy(() => import('./features/preview/PreviewScreen').then((m) => ({ default: m.PreviewScreen })));
+const SettingsScreen = lazy(() => import('./features/settings/SettingsScreen').then((m) => ({ default: m.SettingsScreen })));
 
 type AuthState = 'loading' | AuthResponse | null;
 
@@ -40,7 +42,10 @@ function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const handleAmbientScroll = useAmbientScroll();
+  const [browserMounted, setBrowserMounted] = useState(view === 'my-drive');
+  const mainRef = useRef<HTMLElement>(null);
+  // The screen to return to when a search is cleared.
+  const lastViewRef = useRef<View>('home');
 
   const resetSession = useCallback(() => {
     localStorage.removeItem('auth_token');
@@ -63,7 +68,6 @@ function App() {
       setAuth(null);
       return;
     }
-
     authApi.getMe()
       .then((user) => setAuth({ token, userId: user.userId, organizationId: user.organizationId, email: user.email, displayName: user.displayName, pictureUrl: user.pictureUrl }))
       .catch(() => {
@@ -74,14 +78,19 @@ function App() {
 
   useEffect(() => { sessionStorage.setItem('view', view); }, [view]);
   useEffect(() => { sessionStorage.setItem('searchQuery', searchQuery); }, [searchQuery]);
+  useEffect(() => { if (view === 'my-drive') setBrowserMounted(true); }, [view]);
+  useEffect(() => { mainRef.current?.scrollTo({ top: 0 }); }, [view, previewFileId, showSettings]);
 
   const isSignedIn = auth !== null && auth !== 'loading';
+
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
+
   useEffect(() => {
     if (!isSignedIn) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setPaletteOpen((open) => !open);
+        if (!e.repeat) setPaletteOpen((open) => !open);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -92,9 +101,6 @@ function App() {
     setAuth(result);
     localStorage.setItem('auth_token', result.token);
   };
-
-  // The screen to return to when a search is cleared.
-  const lastViewRef = useRef<View>('home');
 
   const handleNavigate = (next: View) => {
     setPreviewFileId(null);
@@ -125,62 +131,58 @@ function App() {
     setPreviewFileId(fileId);
   };
 
-  const renderView = (auth: AuthResponse) => {
-    if (view === 'search') return <SearchScreen query={searchQuery} onOpenPreview={handleOpenPreview} />;
+  if (auth === 'loading') return <div className="min-h-dvh bg-background" />;
+  if (!auth) return <SignInScreen onSignedIn={handleSignedIn} />;
+
+  const overlay = showSettings ? 'settings' : previewFileId ? 'preview' : null;
+  const browserActive = view === 'my-drive' && overlay === null;
+
+  const renderView = () => {
+    if (view === 'search') return <SearchScreen query={searchQuery} onOpenPreview={handleOpenPreview} onClear={() => handleSearch('')} />;
     if (view === 'home') return <HomeScreen auth={auth} onOpenPreview={handleOpenPreview} />;
     if (view === 'trash') return <TrashScreen />;
     if (view === 'starred') return <StarredScreen />;
     if (view === 'recent') return <RecentScreen onOpenPreview={handleOpenPreview} />;
-    if (view === 'shared') return <SharedWithMeScreen />;
-    return <FileBrowser onOpenPreview={handleOpenPreview} />;
+    if (view === 'shared') return <SharedWithMeScreen onOpenPreview={handleOpenPreview} />;
+    return null; // 'my-drive' stays mounted below so folder position survives opening a file
   };
 
-  if (auth === 'loading') {
-    return <div className="min-h-screen bg-background" />;
-  }
-
   return (
-    <AnimatePresence mode="wait">
-      {!auth ? (
-        <motion.div key="signin" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
-          <SignInScreen onSignedIn={handleSignedIn} />
-        </motion.div>
-      ) : (
-        <motion.div key="app" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
-          <AmbientBackground />
-          <AppShell
-              userName={auth.displayName}
-              userEmail={auth.email}
-              userPictureUrl={auth.pictureUrl}
-              searchValue={searchQuery}
-              onSearch={handleSearch}
-              onOpenSettings={handleOpenSettings}
-              onToggleMobileMenu={() => setIsMobileMenuOpen((o) => !o)}
-            >
-              <div className="flex flex-1 gap-6 overflow-hidden">
-                <Sidebar activeView={view} onNavigate={handleNavigate} isMobileOpen={isMobileMenuOpen} onMobileClose={() => setIsMobileMenuOpen(false)} />
-                <div onScroll={handleAmbientScroll} className="min-w-0 flex-1 overflow-y-auto pb-10 pt-6 md:pb-12 md:pt-8">
-                  {showSettings ? (
-                    <SettingsScreen auth={auth} onBack={() => setShowSettings(false)} onSignOut={resetSession} />
-                  ) : previewFileId ? (
-                    <PreviewScreen fileId={previewFileId} onBack={() => setPreviewFileId(null)} />
-                  ) : (
-                    renderView(auth)
-                  )}
-                </div>
+    <>
+      <AppShell
+        user={{ name: auth.displayName, email: auth.email, pictureUrl: auth.pictureUrl }}
+        onOpenPalette={openPalette}
+        onOpenSettings={handleOpenSettings}
+        onSignOut={resetSession}
+      >
+        <Sidebar activeView={view} onNavigate={handleNavigate} isMobileOpen={isMobileMenuOpen} onMobileClose={() => setIsMobileMenuOpen(false)} />
+        <main ref={mainRef} id="app-main" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto focus:outline-none">
+          <div className="mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-6 md:px-8 md:pb-12 md:pt-8">
+            {browserMounted && (
+              <div hidden={!browserActive}>
+                <FileBrowser active={browserActive} onOpenPreview={handleOpenPreview} />
               </div>
-            </AppShell>
-          <CommandPalette
-            open={paletteOpen}
-            onOpenChange={setPaletteOpen}
-            onNavigate={handleNavigate}
-            onOpenPreview={handleOpenPreview}
-            onOpenSettings={handleOpenSettings}
-            onSearch={handleSearch}
-          />
-        </motion.div>
-      )}
-    </AnimatePresence>
+            )}
+            <Suspense fallback={overlay === 'preview' ? <PreviewSkeleton /> : <PageSkeleton />}>
+              {overlay === 'settings' && <SettingsScreen auth={auth} onBack={() => setShowSettings(false)} onSignOut={resetSession} />}
+              {overlay === 'preview' && previewFileId && <PreviewScreen fileId={previewFileId} onBack={() => setPreviewFileId(null)} />}
+            </Suspense>
+            {overlay === null && view !== 'my-drive' && (
+              <div key={view} className="animate-in fade-in-0 duration-200">{renderView()}</div>
+            )}
+          </div>
+        </main>
+      </AppShell>
+      <MobileNav activeView={view} onNavigate={handleNavigate} onOpenMenu={() => setIsMobileMenuOpen(true)} />
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        onNavigate={handleNavigate}
+        onOpenPreview={handleOpenPreview}
+        onOpenSettings={handleOpenSettings}
+        onSearch={handleSearch}
+      />
+    </>
   );
 }
 

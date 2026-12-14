@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { ArrowLeft, Download, Star, FileText } from 'lucide-react';
 import { downloadFile } from '@/lib/downloadFile';
 import { PdfPreview } from './PdfPreview';
+import { PreviewSkeleton } from '@/components/skeletons'; 
 
 interface PreviewScreenProps {
   fileId: string;
@@ -30,7 +31,7 @@ export function PreviewScreen({ fileId, onBack }: PreviewScreenProps) {
     queryClient.invalidateQueries({ queryKey: ['files', 'recent'] });
   }, [fileId, queryClient]);
 
-  if (isLoading || !file) return <p className="text-sm text-muted-foreground">Loading...</p>;
+  if (isLoading || !file) return <PreviewSkeleton />;
 
   return (
     <div>

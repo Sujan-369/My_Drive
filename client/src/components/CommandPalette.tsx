@@ -105,6 +105,7 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onOpenPreview, 
       setActive(Math.max(activeIndex - 1, 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
+      if (e.repeat) return;
       const item = items[activeIndex];
       if (item) runItem(item);
     }
@@ -112,7 +113,12 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onOpenPreview, 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false} className="top-[18%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl">
+      <DialogContent
+        showCloseButton={false}
+        // Without a trigger, Base UI would hand focus back to whatever was focused before (often the theme button).
+        finalFocus={() => document.getElementById('app-main')}
+        className="top-[18%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
+      >
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <div className="flex items-center gap-3 border-b border-border px-4">
           <Search className="size-4 shrink-0 text-muted-foreground" />
